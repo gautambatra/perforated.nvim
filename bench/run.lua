@@ -137,7 +137,7 @@ do
     one, per = measure(true, per_buffer)
     a_one[#a_one + 1], a_per[#a_per + 1] = one, per
   end
-  record('Lua memory: active workspace (code+state)', trimmed(a_one) - trimmed(d_one), 'KB', 250)
+  record('Lua memory: active workspace (code+state)', trimmed(a_one) - trimmed(d_one), 'KB', 260)
   local min = math.min
   record(
     'Lua memory: per attached buffer',

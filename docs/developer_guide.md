@@ -2258,7 +2258,7 @@ mixed-case path. CI runs this leg on Linux.
 `test_m6.lua` opens and wipes 1000 workspace files (after a 20-file warm-up), then compares the size of **every table
 reachable from the plugin's modules** (and their functions' upvalues) before and after. No
 table may grow by more than 50 entries — a leak shows up by name (e.g.
-`perforated.poll:_reset^last_enter +980`). A loose byte bound (400 KB beyond what a control run
+`perforated.poll:_reset^last_enter +980`). A loose byte bound (600 KB beyond what a control run
 shows Neovim itself using) backs it up. It found real leaks — the poll throttle table and the
 fstat cache — the first time it ran.
 
@@ -2270,7 +2270,7 @@ fstat cache — the first time it ran.
 |---|---|
 | Startup cost of `plugin/` (`--startuptime`, best of 9) | 0.5 ms |
 | Gate lookup in a dormant directory | 0.3 ms |
-| Lua memory: active workspace / per attached buffer | 250 KB / 2 KB |
+| Lua memory: active workspace / per attached buffer | 260 KB / 2 KB |
 | Sign refresh, 10k lines, 100 hunks (UI part) | 5 ms |
 | Attach: gate + activation (synchronous part) | 0.3 ms |
 | Client view: render 5000 rows / first paint | 15 ms / 16 ms |

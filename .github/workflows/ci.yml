@@ -15,10 +15,15 @@ jobs:
           token: ${{ secrets.GITHUB_TOKEN }}
           version: latest
           args: --check lua plugin tests bench
-      - uses: NTBBloodbath/selene-action@v1.0.0
-        with:
-          token: ${{ secrets.GITHUB_TOKEN }}
-          args: lua plugin
+      # selene's own release binary (the selene-action repository is gone), pinned to the
+      # version `make lint` is checked with locally.
+      - name: selene
+        run: |
+          curl -sSfL -o "$RUNNER_TEMP/selene.zip" \
+            https://github.com/Kampfkarren/selene/releases/download/0.31.0/selene-0.31.0-linux.zip
+          unzip -q "$RUNNER_TEMP/selene.zip" -d "$RUNNER_TEMP"
+          chmod +x "$RUNNER_TEMP/selene"
+          "$RUNNER_TEMP/selene" lua plugin
 
   test:
     strategy:
