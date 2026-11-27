@@ -34,7 +34,7 @@ local progress = require('perforated.ui.progress')
 local jobs = {} ---@type perforated.Job[]
 local next_id = 0
 local timer = nil ---@type uv.uv_timer_t?
-local float = nil ---@type { buf: integer, win: integer }?
+local float = nil ---@type { buf: integer, win: integer, close: fun(), lost: fun(): boolean }?
 
 local function elapsed(job)
   local s = math.floor((vim.uv.hrtime() - job.started) / 1e9)
@@ -103,6 +103,11 @@ local function describe(job)
 end
 
 local function render_float()
+  -- However focus went elsewhere (even with no WinLeave: noautocmd, another plugin), the
+  -- pop-up doesn't stay on screen unfocused past a tick (render runs on each).
+  if float and float.lost() then
+    float.close()
+  end
   if not float or not vim.api.nvim_win_is_valid(float.win) then
     float = nil
     return
@@ -321,13 +326,33 @@ function M.show()
   vim.wo[win][0].winhighlight = 'NormalFloat:PerforatedFloat,FloatBorder:PerforatedFloatBorder'
   require('perforated.ui.stack').register(win)
   vim.wo[win][0].cursorline = true
-  float = { buf = buf, win = win }
   local function close()
     pcall(vim.api.nvim_win_close, win, true)
-    float = nil
+    if float and float.win == win then
+      float = nil
+    end
   end
+  --- Focus went elsewhere, or another buffer took its window.
+  local function lost()
+    return vim.api.nvim_win_is_valid(win)
+      and (vim.api.nvim_get_current_win() ~= win or vim.api.nvim_win_get_buf(win) ~= buf)
+  end
+  float = { buf = buf, win = win, close = close, lost = lost }
   vim.keymap.set('n', 'q', close, { buffer = buf, nowait = true })
   vim.keymap.set('n', '<Esc>', close, { buffer = buf, nowait = true })
+  -- Losing focus in any way closes it (a resolve after the sync, <C-w>w, a click, another tab),
+  -- or it would stay on screen unfocused. Its own keys open nothing focused, so leaving it is
+  -- never a step inside it. The timer's tick catches what fires no WinLeave.
+  vim.api.nvim_create_autocmd({ 'WinLeave', 'BufLeave' }, {
+    buffer = buf,
+    callback = function()
+      vim.schedule(function()
+        if lost() then
+          close()
+        end
+      end)
+    end,
+  })
   vim.keymap.set('n', 'x', function()
     local j = jobs[vim.api.nvim_win_get_cursor(0)[1]]
     if j then

@@ -633,6 +633,8 @@ Afterwards:
 
 A sync or submit shows a pop-up when it starts and one with the result. `:P4 jobs` shows the
 live progress (files so far, the last file, the time taken), and `x` there stops a job.
+It closes when you leave it (another window, a tab, the resolve after a sync), so it never
+stays on screen without focus; `:P4 jobs` brings it back.
 Each file counts once, and a job on files you chose shows how many are done, as in
 `resolve 4 files · 3s · 2/4 files`;
 a sync also shows how far it has got, from the totals p4 sends first, as in

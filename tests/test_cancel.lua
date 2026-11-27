@@ -347,4 +347,38 @@ T['cancel']['resolving chosen files shows how many of them are done'] = function
   H.wait(child, '#_G.jobs.list() == 0')
 end
 
+T['cancel']['the jobs pop-up closes however it loses focus'] = function()
+  setup({ { match = '^resolve %-am', records = resolve_records({ 'a.c' }), hang_after = true } })
+  child.lua([[require('perforated.resolve').run(_G.ws, nil)]])
+  H.wait(child, '#_G.jobs.list() == 1')
+  child.lua([[_G.jobs_wins = function()
+    local n = 0
+    for _, w in ipairs(vim.api.nvim_list_wins()) do
+      if vim.api.nvim_buf_get_name(vim.api.nvim_win_get_buf(w)):match('jobs$') then
+        n = n + 1
+      end
+    end
+    return n
+  end]])
+  local ways = {
+    -- A focused pop-up opens over it (the resolve after a sync does).
+    [[vim.api.nvim_open_win(vim.api.nvim_create_buf(false, true), true,
+      { relative = 'editor', row = 1, col = 1, width = 20, height = 3 })]],
+    [[vim.cmd('wincmd p')]],
+    [[vim.cmd('tabnew')]],
+    [[vim.cmd('enew')]], -- another buffer in its window
+    -- No WinLeave at all: the refresh tick notices.
+    [[vim.cmd('noautocmd wincmd p')]],
+  }
+  for _, way in ipairs(ways) do
+    child.cmd('P4 jobs')
+    H.eq({ way, child.lua_get('_G.jobs_wins()') }, { way, 1 })
+    child.lua(way)
+    H.eq({ way, H.wait(child, '_G.jobs_wins() == 0', 2000) }, { way, true })
+    child.cmd('silent! only | silent! tabonly')
+  end
+  child.lua('_G.jobs.cancel()')
+  H.wait(child, '#_G.jobs.list() == 0')
+end
+
 return T

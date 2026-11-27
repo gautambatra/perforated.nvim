@@ -1579,6 +1579,9 @@ from a source path's history.
 #### `jobs.lua`, `ui/progress.lua`
 Long-running operations register as jobs: `:P4 jobs` (a live float that updates twice a second
 with the file count, last file and elapsed time; `x` stops a job) and `:P4 cancel`.
+The float closes once it loses focus however that happens: `WinLeave`/`BufLeave` on its buffer,
+and, for a move that fires neither (`noautocmd`, another plugin), each render's check that it is
+still the current window and still shows its buffer.
 `start(ws, title)` returns run options (`timeout = 0`, `on_spawn`, `on_record`) to pass to
 `ws:run`. `on_record` counts files: a record naming one (`clientFile` or `depotFile`) unless
 it names the same file as the last counted one (`resolve -am` streams three records per file;
