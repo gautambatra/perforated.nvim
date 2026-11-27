@@ -9,8 +9,9 @@ local M = {}
 -- Following the plugin's own changes, per workspace key: the settle timer, whether a refresh
 -- is running or owed, when the newest event came, and when the last refresh started.
 -- `owed`: an event not answered yet; `files`: what it named (path set), or `all`: everything;
--- `waiters`: callers of `settled`.
-local follow = {} ---@type table<string, { timer: uv.uv_timer_t, running: boolean, again: boolean, event: integer, started: integer, owed: boolean, files: table<string, true>?, all: boolean, waiters: fun(recs: table[]?, res: perforated.RunResult?)[] }>
+-- `waiters`: callers of `settled`. `named` / `named_all`: what the events since the last refresh
+-- started named (path keys and depot paths) / an event named nothing.
+local follow = {} ---@type table<string, { timer: uv.uv_timer_t, running: boolean, again: boolean, event: integer, started: integer, owed: boolean, files: table<string, true>?, all: boolean, named: table<string, true>, named_all: boolean, waiters: fun(recs: table[]?, res: perforated.RunResult?)[] }>
 -- Refreshes running, per workspace key.
 local inflight = {} ---@type table<string, integer>
 
@@ -91,14 +92,20 @@ local function serve(ws, recs, res)
   end
 end
 
---- A refresh starts: whether a change since the last one explains what it finds.
+--- A refresh starts: what the changes since the last one explain of what it finds. nil:
+--- nothing (no change since); `all`: everything (an event named no files); else the files the
+--- events named (path keys and depot paths): news of any other file is still news.
 ---@param ws perforated.Workspace
----@return boolean
+---@return { all: boolean, files: table<string, true> }?
 function M.begin(ws)
   local f = follow[ws.key]
-  local explained = f ~= nil and f.event > f.started
+  local explained = nil
+  if f and f.event > f.started then
+    explained = { all = f.named_all, files = f.named }
+  end
   if f then
     f.started = vim.uv.hrtime() -- answers every event before this moment
+    f.named, f.named_all = {}, false
   end
   inflight[ws.key] = (inflight[ws.key] or 0) + 1
   return explained
@@ -189,6 +196,8 @@ function M.on_changed(data)
       started = 0,
       owed = false,
       all = false,
+      named = {},
+      named_all = false,
       waiters = {},
     }
     follow[ws.key] = f
@@ -198,9 +207,10 @@ function M.on_changed(data)
     f.files = f.files or {}
     for _, p in ipairs(data.files) do
       f.files[p] = true
+      f.named[p:sub(1, 2) == '//' and p or p4.key(ws, p)] = true
     end
   else
-    f.all = true
+    f.all, f.named_all = true, true
   end
   f.timer:stop()
   f.timer:start(

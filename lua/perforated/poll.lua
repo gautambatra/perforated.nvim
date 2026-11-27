@@ -1,14 +1,17 @@
 --- Stale / unresolved detection.
 ---
---- Perforce can't push notifications, so we poll cheaply. A probe is two small queries:
+--- Perforce can't push notifications, so we poll cheaply. A probe is a few small queries:
 ---   * `changes -m1 -s submitted <opened + loaded files>` (one indexed query): someone submitted
 ---     a newer revision of a file we care about;
----   * `opened` (this client's opened-file records): files were opened, reverted, moved or
----     unshelved from elsewhere (another terminal, P4V), which no submit would reveal;
+---   * `opened` (this client's opened-file records): files were opened, reverted, moved,
+---     unshelved or synced from elsewhere (another terminal, P4V), which no submit would
+---     reveal (a sync moves an opened file's have revision);
+---   * while files are unresolved, `resolve -n`: resolved elsewhere;
 ---   * `changes -s pending -l -c <client>` (this client's pending changelists): a changelist
 ---     created, deleted, described or shelved elsewhere, with the opened files unchanged.
---- A newer submit or different opened files run the full `fstat -Ro //client/...`; different
---- pending changelists only announce a change (a visible client view refreshes).
+--- A newer submit, different opened files or different resolves run the full
+--- `fstat -Ro //client/...`; different pending changelists only announce a change (a visible
+--- client view refreshes).
 --- Triggers: workspace activation (idle), a timer while focused (poll.interval, 0 = off),
 --- FocusGained (throttled) and BufEnter of a p4 buffer (per-buffer fstat, throttled).
 --- Newly stale opened files raise a toast (once per head revision).
@@ -194,8 +197,17 @@ function M.refresh(ws, opts, cb)
     end
     table.sort(sig)
     local key = table.concat(sig, '\n')
-    if ws.poll_sig and ws.poll_sig ~= key and not explained then
-      require('perforated.poll_news').opened(ws, ws.poll_sigs or {}, sigs, prev_opened, opened)
+    if ws.poll_sig and ws.poll_sig ~= key and not (explained and explained.all) then
+      -- (Files a change of the plugin's named are its listeners' news already; any other
+      -- file that differs changed elsewhere meanwhile: news.)
+      require('perforated.poll_news').opened(
+        ws,
+        ws.poll_sigs or {},
+        sigs,
+        prev_opened,
+        opened,
+        explained and explained.files
+      )
     end
     ws.poll_sig, ws.poll_sigs = key, sigs
     finish(recs, res)
@@ -243,8 +255,17 @@ function M.probe(ws)
   for _, fn in pairs(probe_hooks) do
     fn(ws)
   end
-  -- Opened files changed elsewhere (unshelve, edit, revert, reopen from another terminal)?
-  -- Compared with the last full refresh; works with nothing opened yet, too.
+  -- One full refresh, however many of the questions below find news.
+  local refreshing = false
+  local function news()
+    if not refreshing then
+      refreshing = true
+      p4.opened_changed(ws)
+      M.refresh(ws)
+    end
+  end
+  -- Opened files changed elsewhere (unshelve, edit, revert, reopen, sync from another
+  -- terminal)? Compared with the last full refresh; works with nothing opened yet, too.
   if ws.opened then
     ws:run({ 'opened' }, { priority = 3, key = 'probe-opened:' .. ws.key }, function(res)
       -- ("file(s) not opened" is a warning: an empty client is a valid answer. A cut-off one
@@ -252,21 +273,62 @@ function M.probe(ws)
       if require('perforated.core.runner').cut(res) or (#res.errors > 0 and #res.records == 0) then
         return
       end
+      -- The have revision too: a sync moves it (and schedules a resolve) with the action and
+      -- changelist unchanged. A server whose `opened` doesn't report it compares without.
+      local with_have = false
+      for _, r in ipairs(res.records) do
+        with_have = with_have or r.haveRev ~= nil
+      end
+      local function sig(depot, r)
+        local have = with_have and r.haveRev ~= 'none' and r.haveRev or ''
+        return table.concat({ depot, r.action or '', r.change or '', have }, '|')
+      end
       local now, before = {}, {}
       for _, r in ipairs(res.records) do
         if r.depotFile then
-          now[#now + 1] = r.depotFile .. '|' .. (r.action or '') .. '|' .. (r.change or '')
+          now[#now + 1] = sig(r.depotFile, r)
         end
       end
       for depot, r in pairs(ws.opened or {}) do
-        before[#before + 1] = depot .. '|' .. (r.action or '') .. '|' .. (r.change or '')
+        before[#before + 1] = sig(depot, r)
       end
       table.sort(now)
       table.sort(before)
       if table.concat(now, '\n') ~= table.concat(before, '\n') then
         dbg.debug('poll', '%s probe: opened files changed elsewhere', ws.key)
-        p4.opened_changed(ws)
-        M.refresh(ws)
+        news()
+      end
+    end)
+  end
+  -- Files resolved elsewhere? Nothing `opened` shows changes, so while files are unresolved,
+  -- `resolve -n` (this client's pending resolves, read from their index) is compared too.
+  if (ws.unresolved_count or 0) > 0 and ws.opened then
+    ws:run({ 'resolve', '-n' }, { priority = 3, key = 'probe-resolve:' .. ws.key }, function(res)
+      -- ("No file(s) to resolve." is a warning: none left is a valid answer.)
+      if require('perforated.core.runner').cut(res) or #res.errors > 0 then
+        return
+      end
+      local now, before = {}, {}
+      for _, r in ipairs(res.records) do
+        if r.clientFile then
+          now[p4.key(ws, r.clientFile)] = true
+        end
+      end
+      for _, r in pairs(ws.opened or {}) do
+        if r.unresolved and r.clientFile then
+          before[p4.key(ws, r.clientFile)] = true
+        end
+      end
+      local same = true
+      for k in pairs(now) do
+        same = same and before[k] == true
+      end
+      for k in pairs(before) do
+        same = same and now[k] == true
+      end
+      if not same then
+        dbg.debug('poll', '%s probe: pending resolves changed elsewhere', ws.key)
+        news()
       end
     end)
   end
@@ -327,8 +389,7 @@ function M.probe(ws)
     if first then
       return -- baseline; activation already did a full refresh
     end
-    p4.opened_changed(ws)
-    M.refresh(ws)
+    news()
     for buf, st in pairs(require('perforated.buffer').all()) do
       if st.ws == ws and st.status == 'clean' then
         require('perforated.buffer').refresh(buf)

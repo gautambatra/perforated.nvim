@@ -5055,4 +5055,74 @@ T['typed ahead']['only a question of the action keeps off its key (Neovim confir
   })
 end
 
+--- Whether the view's opened record of `rel` is unresolved.
+local function unresolved(rel)
+  return child.lua_get(([[vim.iter((%s).data.opened or {}):any(function(f)
+      return f.unresolved ~= nil and vim.fs.basename(f.clientFile) == %q
+    end)]]):format(view_expr(root), rel))
+end
+
+T['client view']['a sync elsewhere shows the opened file unresolved and changed at the next check'] = function()
+  -- c.txt: opened, unedited, stale (bob submitted #2). Unchanged against #1, and remembered so.
+  open_view_cached()
+  probe()
+  H.eq(marked('c.txt'), false)
+  H.eq(same_as_base('c.txt'), true)
+  -- Synced from a terminal: its have revision moves to #2 and a resolve is scheduled; the local
+  -- file (#1's content) now differs from its base.
+  server:p4({ 'sync', root .. '/c.txt' }, { client = 'alice_ws', cwd = root })
+  probe()
+  wait(('(%s).data.opened ~= nil'):format(view_expr(root)))
+  H.eq(unresolved('c.txt'), true)
+  H.eq(marked('c.txt'), true)
+  H.eq(same_as_base('c.txt'), false)
+end
+
+T['client view']['a resolve elsewhere clears unresolved at the next check'] = function()
+  server:p4({ 'sync', root .. '/c.txt' }, { client = 'alice_ws', cwd = root })
+  open_view()
+  probe()
+  H.eq(unresolved('c.txt'), true)
+  -- Resolved from a terminal: nothing `opened` shows changes.
+  server:p4({ 'resolve', '-ay', root .. '/c.txt' }, { client = 'alice_ws', cwd = root })
+  probe()
+  H.eq(unresolved('c.txt'), false)
+  -- With nothing unresolved, the check doesn't ask about resolves.
+  track_calls()
+  probe()
+  H.eq(count_calls({ 'resolve' }), {})
+end
+
+T['client view']['a file opened elsewhere during a change of the plugin still gets its marker'] = function()
+  open_view()
+  probe()
+  -- The plugin's change names b.txt; its follow-up waits, so the check's refresh comes first.
+  child.lua([[require('perforated.poll_follow').FOLLOW_FILES_MS = 1500]])
+  server:p4({ 'edit', root .. '/d.txt' }, { client = 'alice_ws', cwd = root })
+  H.write(root .. '/d.txt', 'd-changed\n')
+  child.lua(([[local ws = require('perforated').workspace()
+    require('perforated.checkout').changed(ws, { files = { %q } })
+    require('perforated.poll').probe(ws)]]):format(root .. '/b.txt'))
+  vim.uv.sleep(2000)
+  H.wait_idle(child)
+  wait(('not (%s).loading'):format(view_expr(root)))
+  H.eq(row_of('d.txt  #') ~= nil, true, view_text())
+  H.eq(marked('d.txt'), true, view_text())
+end
+
+T['client view']['a full refresh asks markers of the files it finds newly opened'] = function()
+  open_view()
+  probe()
+  -- (No news from the refresh's own fstat: the view must be right by itself.)
+  child.lua([[require('perforated.poll_news').opened = function() end]])
+  server:p4({ 'edit', root .. '/d.txt' }, { client = 'alice_ws', cwd = root })
+  H.write(root .. '/d.txt', 'd-changed\n')
+  child.cmd('P4')
+  vim.uv.sleep(300)
+  H.wait_idle(child)
+  wait(('not (%s).loading'):format(view_expr(root)))
+  H.eq(row_of('d.txt  #') ~= nil, true, view_text())
+  H.eq(marked('d.txt'), true, view_text())
+end
+
 return T

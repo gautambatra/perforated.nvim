@@ -19,22 +19,31 @@ end
 ---@param now table<string, string>
 ---@param old table<string, table>?  depot path → opened record (last refresh)
 ---@param new table<string, table>
-function M.opened(ws, before, now, old, new)
+---@param known table<string, true>?  files the plugin's own changes named (path keys and depot
+---  paths): their listeners heard of them already, so they're left out
+function M.opened(ws, before, now, old, new, known)
   local files, submitted = {}, false
+  local p4 = require('perforated.p4')
+  --- Name the file, unless the plugin's own change did; whether it was named.
   local function add(depot, rec)
-    files[#files + 1] = rec and rec.clientFile or depot
+    local path = rec and rec.clientFile
+    if known and (known[depot] or (path and known[p4.key(ws, path)])) then
+      return false
+    end
+    files[#files + 1] = path or depot
+    return true
   end
   for depot, sig in pairs(now) do
     if before[depot] ~= sig then
       local o, n = old and old[depot], new[depot]
-      add(depot, n)
       -- A newer submitted revision: one of them may be the user's (Recent submitted).
-      submitted = submitted or (o ~= nil and o.headRev ~= n.headRev)
+      if add(depot, n) then
+        submitted = submitted or (o ~= nil and o.headRev ~= n.headRev)
+      end
     end
   end
   for depot in pairs(before) do
-    if not now[depot] then
-      add(depot, old and old[depot])
+    if not now[depot] and add(depot, old and old[depot]) then
       submitted = true -- (reverted, or submitted)
     end
   end

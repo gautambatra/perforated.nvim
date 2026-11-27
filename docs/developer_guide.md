@@ -801,10 +801,18 @@ why keys, menus and help never disagree.
    opens: `:P4` in a fresh Neovim, with no Perforce file loaded, must still notice changes made
    elsewhere.
 2. Only when the first reports a newer changelist than last time, or the second differs from
-   the last refresh's opened files (`depotFile|action|change`: opened, reverted, moved or
-   unshelved elsewhere), does `poll.refresh` run the full `fstat -Ro //client/...` over opened
-   files, update buffers and statuslines, raise a toast for newly stale files and emit
-   `PerforatedChanged` (a visible client view refreshes).
+   the last refresh's opened files (`depotFile|action|change|haveRev`: opened, reverted, moved,
+   unshelved or synced elsewhere; a sync moves an opened file's have revision and schedules a
+   resolve, with its action and changelist unchanged; a server whose `opened` has no
+   `haveRev` compares without it), does `poll.refresh` run the full `fstat -Ro //client/...`
+   over opened files, update buffers and statuslines, raise a toast for newly stale files and
+   emit `PerforatedChanged` (a visible client view refreshes). While files are unresolved
+   (`ws.unresolved_count`), `p4 resolve -n` is asked too and its files compared with the
+   opened records marked `unresolved`: a resolve elsewhere changes nothing `opened` shows.
+   It reads this client's rows of `db.resolve` through their index (`-Ztrack`, 150 opened
+   files: 2 rows, where `fstat -Ro` reads ~150 each of `db.resolve`, `db.revdx` and
+   `db.revhx` and `opened` ~150 of `db.working`). However many of these find news, the probe
+   runs one refresh.
 3. A third query, `p4 changes -s pending -l -c <client>`, is compared with the previous probe
    (`change|desc|shelved`, per changelist in `ws.pending_sigs`): a changelist created,
    deleted, described or shelved elsewhere only emits `PerforatedChanged` (no fstat needed),
@@ -910,7 +918,10 @@ why keys, menus and help never disagree.
    a visible view's `recheck_touched` asks the cache about every opened file, which stats
    them (`vim.uv.fs_stat`, no p4 call) and runs `diff -sa` of only those whose stats or base
    moved, and redraws when a marker changed. The view's full refreshes take markers from the
-   cache too (with `ws.opened`'s records, in parallel with the opened-files query); a scoped
+   cache too (with `ws.opened`'s records, in parallel with the opened-files query), and once
+   that query's records are in, ask about the files it found that `ws.opened` didn't cover:
+   opened elsewhere, or with a different base (`on_opened`; if that fails, the markers are
+   unknown rather than "unchanged"). A scoped
    refresh asks its files (`query_stat`) and `remember`s the answers once the opened records
    (their bases) are in. `<F5>` and `:P4 refresh` (`FRESH`) ask every marker anew and refill
    the cache (tools such as `cp -p` keep the mtime). `:P4 refresh`
@@ -1260,8 +1271,12 @@ the resolve lists after a change). The following (`opened_with`, `settled`, the 
 and its state) lives in `poll_follow.lua`, loaded with the first change: `poll.refresh` finds
 it in `package.loaded` (`begin`/`finish` count refreshes for `settled`), keeping it out of the
 startup memory (`make bench`). A refresh that follows a plugin event emits no `poll`
-news for what it finds: the event's listeners already heard of it (else the client view would
-refresh twice). `refresh(ws, opts, cb)` passes the opened records to `cb` (nil on failure). The per-buffer `BufEnter` throttle table is cleaned on `BufWipeout` (another soak
+news for the files the events named: their listeners already heard of them (else the client
+view would refresh twice). `begin` returns what the events since the last refresh started
+named (`named`, path keys and depot paths; `all` when one named nothing), and any other file
+whose record differs is still news (`poll_news.opened`'s `known`): a file opened, unshelved or
+synced elsewhere while the plugin changed another would otherwise show without its changed
+marker until `<F5>`. `refresh(ws, opts, cb)` passes the opened records to `cb` (nil on failure). The per-buffer `BufEnter` throttle table is cleaned on `BufWipeout` (another soak
 test finding).
 
 #### `modified.lua`

@@ -759,14 +759,49 @@ function M.refresh(view, what)
         done()
       end)
     end
+    -- Called with this client's opened records once this refresh has them (false: failed).
+    local on_opened ---@type fun(recs: table[]|false)?
     if full or (what.files and not keep_markers) then
       local modified = require('perforated.modified')
       if full and not what.fresh and ws.opened then
         -- The cache answers files untouched since (their stats, their base); the opened files
-        -- as the poll knows them.
+        -- as the poll knows them, asked at once. The files this refresh finds that they don't
+        -- cover (opened elsewhere, or their base moved: a sync) are asked once it has them.
+        local asked = {} -- path key → base spec asked about
+        for _, r in pairs(ws.opened) do
+          if r.clientFile then
+            asked[p4.key(ws, r.clientFile)] = p4.base_spec(r) or ''
+          end
+        end
+        local first, recs ---@type table<string, true>|false|nil, table[]|false|nil
+        local function both()
+          if first == nil or recs == nil then
+            return
+          end
+          local more = {}
+          for _, r in ipairs(first and recs or {}) do
+            local k = r.clientFile and p4.key(ws, r.clientFile)
+            if k and r.action and asked[k] ~= (p4.base_spec(r) or '') then
+              more[#more + 1] = r
+            end
+          end
+          if #more == 0 then
+            set('modified', first) -- false: unknown (no markers)
+            return done()
+          end
+          modified.markers(ws, more, {}, function(extra)
+            -- (Unknown for some is unknown: no markers rather than "unchanged".)
+            set('modified', extra and vim.tbl_extend('force', first, extra) or false)
+            done()
+          end)
+        end
+        on_opened = function(r)
+          recs = r or false
+          both()
+        end
         modified.markers(ws, vim.tbl_values(ws.opened), { all = true }, function(changed)
-          set('modified', changed or false) -- false: unknown (no markers)
-          done()
+          first = changed or false
+          both()
         end)
       else
         modified.query_stat(ws, some, function(changed, stats, asked_at)
@@ -825,6 +860,9 @@ function M.refresh(view, what)
       end
       fstat_opened(function(r)
         recs = r
+        if on_opened then
+          on_opened(r or false)
+        end
         merged()
       end)
       cls.opened_by_user(ws, function(r)
@@ -833,6 +871,9 @@ function M.refresh(view, what)
       end)
     else
       fstat_opened(function(recs)
+        if on_opened then
+          on_opened(recs or false)
+        end
         if recs then
           set('opened', recs)
         end

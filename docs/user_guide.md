@@ -171,8 +171,9 @@ any list of files to resolve take their state from that same answer. Editing a d
 shelving, deleting shelved files or deleting a changelist re-reads them and that one
 changelist's shelf. The Sync CL and Recent submitted are asked
 again after a submit or sync. News from the background check re-reads only what it found
-changed: files opened, reverted, moved or brought up to date elsewhere re-read your
-changelists and those files' changed markers; a changelist created, described or deleted
+changed: files opened, reverted, moved, unshelved, synced or resolved elsewhere re-read your
+changelists and those files' changed markers (also when you changed other files from the
+plugin meanwhile); a changelist created, described or deleted
 elsewhere re-reads the changelists, plus the shelf of one that gained or lost shelved
 files. Recent submitted is asked again when a changelist or an opened file went away (it
 may have been submitted) or a newer revision of an opened file appeared. The Sync CL is
@@ -751,11 +752,12 @@ Neovim's progress messages. The only prompt that always stays on the command lin
 
 A **cheap background check** runs every 30 seconds (`poll.interval`), only while Neovim has
 focus and once a Perforce file or the client view is open. It also runs when focus returns
-and when you enter a Perforce buffer. It asks three small questions:
+and when you enter a Perforce buffer. It asks a few small questions:
 
 - Was a newer revision of your files submitted?
-- Did your opened files change elsewhere (opened, reverted, moved or unshelved from another
-  terminal or P4V)?
+- Did your opened files change elsewhere (opened, reverted, moved, unshelved or synced from
+  another terminal or P4V)? While files need resolving, it also asks whether they were
+  resolved elsewhere.
 - Did your pending changelists change (created, deleted, described or shelved elsewhere)?
 
 Only when one of the answers is yes does the full status query run and the client view
