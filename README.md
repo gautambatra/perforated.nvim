@@ -14,7 +14,7 @@
 </p>
 
 <p align="center">
-  <img alt="A one-minute tour: the stale-file pop-up, history and a changelist description, checking out to a new changelist, gutter signs, annotate, a hunk preview, the client view, resolving, a changelist diff and time-lapse" src="docs/media/tour.gif" width="900">
+  <img alt="A one-minute captioned tour: the stale-file pop-up, history and a changelist description, checking out to a new changelist, gutter signs, annotate, a hunk preview, the client view, resolving, a changelist diff and time-lapse" src="docs/media/tour.gif" width="900">
 </p>
 
 ## Highlights

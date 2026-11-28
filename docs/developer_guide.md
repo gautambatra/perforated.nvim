@@ -2396,6 +2396,10 @@ keystrokes, so every take is the same. `scripts/demo/hero.tape` (about 30s: chec
 client view, a diff) is the template. The README's tour (`docs/media/tour.gif`, about a
 minute) was recorded the same way with the maintainer's own Neovim config: a copy of the tape
 that starts plain `nvim` with `P4CONFIG=.p4config` and `.deps/p4bin` on `PATH`.
+Its captions (one per feature, in a band added under the video, so they cover nothing) are
+added afterwards with ffmpeg: `pad` for the band, one `drawtext` per caption with a fade, applied
+to VHS's GIF at 25 fps, then `mpdecimate`, a palette, and the gifsicle command above. Start from
+VHS's GIF, not its MP4: the MP4's compression noise nearly doubles the GIF.
 
 **Writing a tape:**
 
