@@ -69,6 +69,11 @@ vim.pack.add({ 'https://github.com/gautambatra/perforated.nvim' })
 Plug 'gautambatra/perforated.nvim'
 ```
 
+```vim
+" rocks.nvim (from LuaRocks)
+:Rocks install perforated.nvim
+```
+
 Any manager that puts the repository on `runtimepath` works; there's no build step.
 </details>
 

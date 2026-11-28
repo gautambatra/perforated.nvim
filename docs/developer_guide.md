@@ -604,6 +604,7 @@ tests/                       mini.test suites, helpers, fake p4 / merge tool
 bench/run.lua                performance budgets
 Makefile                     deps, test, bench, lint, fmt, doc, dev-workspace
 .github/workflows/ci.yml     lint + test + bench on Linux/macOS × 0.11/0.12/nightly
+.github/workflows/luarocks.yml  publish each v* tag to luarocks.org
 ```
 
 ## 17. Architecture
@@ -2440,6 +2441,14 @@ autoplay.
   upstream break shows as a warning.
 
 A green `main` matters: the plugin is installed straight from `main` by lazy.nvim.
+
+**Releases.** Tag a green commit `vX.Y.Z` (annotated), push the tag, and publish a GitHub release
+with notes. Pushing the tag also runs `.github/workflows/luarocks.yml`, which publishes the
+version to luarocks.org as `perforated.nvim` (for rocks.nvim) with
+`nvim-neorocks/luarocks-tag-release`: the rockspec is generated, shipping `lua/` and the runtime
+directories that exist (`plugin/`, `doc/`). The key is the repository secret `LUAROCKS_API_KEY`
+(passed to the action as `LUX_API_KEY`). A tag from before the workflow existed is published with
+`gh workflow run luarocks.yml -f tag=vX.Y.Z`.
 
 ## 28. Known limitations and ideas
 

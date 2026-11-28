@@ -1,0 +1,37 @@
+name: LuaRocks release
+
+# Each version tag (v1.2.3) is published to luarocks.org as perforated.nvim, for rocks.nvim and
+# anyone installing from LuaRocks. The rockspec is generated: lua/ plus the runtime directories
+# that exist (plugin/, doc/); tests, bench and scripts aren't shipped. A tag from before this
+# workflow existed can be published by hand: gh workflow run luarocks.yml -f tag=v1.0.1
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Existing tag to publish (e.g. v1.0.1)'
+        required: true
+
+jobs:
+  luarocks-release:
+    runs-on: ubuntu-latest
+    name: LuaRocks upload
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.tag || github.ref }}
+      - uses: nvim-neorocks/luarocks-tag-release@v9
+        env:
+          LUX_API_KEY: ${{ secrets.LUAROCKS_API_KEY }}
+        with:
+          version: ${{ inputs.tag || github.ref_name }}
+          summary: 'Perforce (Helix Core) for Neovim: the P4V workflow in your editor'
+          detailed_description: |
+            Check-out on edit, gutter signs, a P4V-style client view, diff tabs, annotate,
+            time-lapse, and shelve / submit / sync / resolve. Pure Lua, asynchronous, no
+            dependencies beyond the p4 command-line client.
+          labels: |
+            neovim
+            perforce
