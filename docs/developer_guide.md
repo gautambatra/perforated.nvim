@@ -1165,6 +1165,14 @@ rotation, snapshots, redaction of secrets) loads only when enabled (config, `PER
 env, or `:P4 debug on`). `dbg.timing(name, ms)` keeps fixed-size aggregates for
 `:P4 debug timings` and is always on (one table update).
 
+#### `core/updated.lua`
+Warns once ("restart Neovim") when the plugin's own files change on disk under a running
+Neovim: modules already loaded stay old while later `require`s load the new files, and the two
+can disagree (a function one calls that the other doesn't have yet). `start()` (from the
+workspace's first autocmds) stamps the newest mtime and count of `lua/perforated/**/*.lua`;
+`check()` compares on FocusGained, after lazy.nvim's `LazyInstall`/`LazyUpdate`/`LazySync`,
+and at the top of `Workspace:run`, at most every `THROTTLE_MS` (5 s; about 85 stats).
+
 #### `core/events.lua`
 `emit(name, data)` fires `User Perforated<Name>` (scheduled if called from a fast context).
 

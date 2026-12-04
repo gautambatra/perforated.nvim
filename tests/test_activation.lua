@@ -204,6 +204,36 @@ T['workspaces']['goes idle when its last buffer closes and cwd is outside'] = fu
   H.eq(child.lua_get(([[require('perforated.core.workspace').get(%q).idle]]):format(root)), false)
 end
 
+-- B14: the plugin updated on disk (lazy.nvim, from another Neovim) under a running one mixed
+-- old and new modules: `gm` failed with "attempt to call field 'cut' (a nil value)" and every
+-- refresh after it too. Nothing said why, or that a restart fixes it.
+T['workspaces']['files of the plugin changed on disk: one warning to restart'] = function()
+  local root, code = H.tmp(), H.tmp()
+  H.write(root .. '/.p4config', 'P4CLIENT=ws1\n')
+  H.write(root .. '/a.c', 'x')
+  H.write(code .. '/core/runner.lua', 'return {}')
+  child = H.child({ fake = { rules = info_rules(root) }, env = { P4CONFIG = '.p4config' } })
+  child.lua(([[local u = require('perforated.core.updated')
+    u.root, u.THROTTLE_MS = %q, 0]]):format(code))
+  edit(root .. '/a.c')
+  H.eq(
+    H.wait(child, ([[require('perforated.core.workspace').get(%q).info ~= nil]]):format(root)),
+    true
+  )
+  local said = [[vim.tbl_count(vim.tbl_filter(function(t)
+      return table.concat(t.lines, ' '):find('restart Neovim', 1, true) ~= nil
+    end, require('perforated.ui.toast').history()))]]
+  child.cmd('doautocmd FocusGained')
+  child.cmd('P4 info')
+  H.eq(child.lua_get(said), 0) -- unchanged: nothing said
+  vim.uv.fs_utime(code .. '/core/runner.lua', os.time() + 10, os.time() + 10)
+  child.cmd('doautocmd FocusGained')
+  H.eq(H.wait_message(child, 'perforated.nvim was updated on disk: restart Neovim'), true)
+  child.cmd('doautocmd User LazyUpdate')
+  child.cmd('P4 info')
+  H.eq(child.lua_get(said), 1) -- once
+end
+
 T['commands'] = MiniTest.new_set({
   hooks = {
     post_case = function()

@@ -754,6 +754,12 @@ The check-out menu is the exception: it opens at the cursor, where you were typi
   menu over the `K` pop-up), the one in use gets a border in your theme's accent colour and the
   ones under it are dimmed. Input boxes have a more prominent border.
 
+**After updating the plugin**, restart Neovim. If it is updated while Neovim runs (your plugin
+manager, from this Neovim or another), the parts already loaded stay old and the rest comes from
+the new files, and they may not work together: actions fail until a restart. A warning says so
+once, when you come back to Neovim or before the next p4 command: "perforated.nvim was updated
+on disk: restart Neovim".
+
 **Prefer your own notifier** (nvim-notify, snacks, fidget, …) or the command line? Set
 `toast = { backend = 'notify' }`. Every message then goes to `vim.notify`, questions go to
 `confirm()` and `vim.ui.input` (so snacks.input or dressing apply), and running jobs show

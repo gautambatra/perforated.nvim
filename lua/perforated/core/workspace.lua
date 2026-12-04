@@ -75,6 +75,7 @@ local function ensure_autocmds()
     return
   end
   augroup = vim.api.nvim_create_augroup('perforated.workspace', { clear = true })
+  require('perforated.core.updated').start()
   vim.api.nvim_create_autocmd({ 'BufWipeout', 'BufDelete' }, {
     group = augroup,
     callback = function(ev)
@@ -206,6 +207,7 @@ end
 ---@param cb fun(res: perforated.RunResult)
 function Workspace:run(args, opts, cb)
   opts = opts or {}
+  require('perforated.core.updated').check()
   if not opts.probe then
     local reason = self.conn:refuse()
     if reason then
