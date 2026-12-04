@@ -154,6 +154,35 @@ function M.normal_wins(tab)
   return n
 end
 
+--- Is this window a diff side (diff mode on)? A file opened there would be shown as a diff
+--- against the other side, and the diff tab would lose its own file.
+---@param win integer
+---@return boolean
+function M.is_diff_win(win)
+  return vim.api.nvim_win_is_valid(win) and vim.wo[win].diff
+end
+
+--- The window a view opens a file in: `origin` (the window the view was opened from), else
+--- another file window of its tab; never a float, a plugin view or a diff side. nil: none
+--- (the caller opens a tab).
+---@param origin integer?
+---@return integer?
+function M.file_win(origin)
+  if not (origin and vim.api.nvim_win_is_valid(origin)) then
+    return nil
+  end
+  local tab = vim.api.nvim_win_get_tabpage(origin)
+  for _, w in ipairs(vim.list_extend({ origin }, vim.api.nvim_tabpage_list_wins(tab))) do
+    if
+      vim.api.nvim_win_get_config(w).relative == ''
+      and vim.bo[vim.api.nvim_win_get_buf(w)].buftype == ''
+      and not M.is_diff_win(w)
+    then
+      return w
+    end
+  end
+end
+
 --- Close a view's window (its tab when it has one of its own).
 ---@param view table
 function M.close(view)

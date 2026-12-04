@@ -692,19 +692,8 @@ open_tab = function(ws, title, entries, listed, focus, reload, snapshot)
   local function open(e)
     local r = e.right
     local target = r.path and r or (r.spec and r) or e.left
-    local win
-    if vim.api.nvim_win_is_valid(origin_win) then
-      local otab = vim.api.nvim_win_get_tabpage(origin_win)
-      for _, w in ipairs(vim.list_extend({ origin_win }, vim.api.nvim_tabpage_list_wins(otab))) do
-        if
-          vim.api.nvim_win_get_config(w).relative == ''
-          and vim.bo[vim.api.nvim_win_get_buf(w)].buftype == ''
-        then
-          win = w
-          break
-        end
-      end
-    end
+    -- (never a diff side: a diff tab opened from another one has its origin there)
+    local win = require('perforated.views.base').file_win(origin_win)
     if not win then
       return require('perforated.revs').open(ws, target)
     end

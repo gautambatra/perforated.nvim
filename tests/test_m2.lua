@@ -2385,6 +2385,36 @@ T['client view']['diff tab panel: o opens the file where the tab came from; r re
   H.eq(vim.fs.basename(child.api.nvim_buf_get_name(child.api.nvim_win_get_buf(right))), 'c.txt')
 end
 
+-- B13a: `:P4` from a diff tab made its diff side the window the view opened files in; `o` then
+-- jumped into the diff tab and put the file in its right-hand side, in diff mode against the
+-- other file's revision. The diff tab's own `o` had the same gap when it was opened from a diff.
+T['client view']['o never opens a file inside a diff tab'] = function()
+  local home = child.api.nvim_get_current_win() -- d.txt, where the view is opened from
+  open_view()
+  goto_line('a.txt')
+  child.type_keys('d')
+  wait([[vim.wo.diff and vim.fs.basename(vim.api.nvim_buf_get_name(0)) == 'a.txt']])
+  local diff_tab, diff_win = child.api.nvim_get_current_tabpage(), child.api.nvim_get_current_win()
+  child.cmd('P4') -- back to the view, from the diff tab
+  wait([[vim.bo.filetype == 'perforated']])
+  goto_line('c.txt')
+  child.type_keys('o')
+  wait([[vim.fs.basename(vim.api.nvim_buf_get_name(0)) == 'c.txt']])
+  H.eq(child.api.nvim_get_current_win(), home)
+  H.eq(child.wo.diff, false)
+  H.eq(vim.fs.basename(child.api.nvim_buf_get_name(child.api.nvim_win_get_buf(diff_win))), 'a.txt')
+  -- A diff tab opened from inside a diff: its `o` doesn't land in the first one either.
+  child.api.nvim_set_current_tabpage(diff_tab)
+  child.api.nvim_set_current_win(diff_win)
+  child.cmd('P4 diff -a')
+  wait([[vim.bo.filetype == 'perforated-difftab' or vim.fn.tabpagenr('$') >= 4]])
+  wait(DIFF_FOOTER .. [[:find('o open file', 1, true) ~= nil]])
+  child.type_keys('o')
+  H.eq(child.wo.diff, false)
+  H.neq(child.api.nvim_get_current_win(), diff_win)
+  H.eq(vim.fs.basename(child.api.nvim_buf_get_name(child.api.nvim_win_get_buf(diff_win))), 'a.txt')
+end
+
 T['client view']['diff tab panel of a submitted changelist: o opens the revision; no r'] = function()
   -- An edit (the initial import's files are all new: nothing to diff).
   server:p4({ 'edit', root .. '/d.txt' }, { client = 'alice_ws', cwd = root })

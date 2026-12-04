@@ -229,6 +229,10 @@ There's no timer. `<F5>`, or `:P4` again, refreshes every section on demand.
 
 The full list is `?` in the view, or `:h perforated-client-view`. Some keys need a word more:
 
+- **`o`** opens the file in the window you were in when you opened the view (or another file
+  window of that tab, else a new tab). Never in a diff: `:P4` from a diff tab keeps the window
+  you had before.
+
 - **`d`** diffs an opened file against its have revision, and a shelved file against its base.
   **`w`** diffs a shelved file against your workspace file; on the "Shelved (N)" line it opens a
   diff tab of every shelved file against the workspace.
@@ -352,8 +356,8 @@ only scans when you expand it (`l`).
   - In the panel the cursor stays on the file list, and `j` / `k` wrap around at both ends.
     Each line shows the file name first, then its folder, so a narrow panel cuts off the
     folder rather than the name.
-  - `o` opens the file: your workspace file in the window you opened the tab from, or the
-    revision for a submitted or shelved file. `r` reverts an opened file, after asking; it
+  - `o` opens the file: your workspace file in the window you opened the tab from (never a
+    side of another diff), or the revision for a submitted or shelved file. `r` reverts an opened file, after asking; it
     leaves the panel. `<CR>` goes into the diff.
   - Like the other views, the panel has a footer with its keys, `?` for all of them and `.`
     for a menu.

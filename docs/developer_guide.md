@@ -1428,7 +1428,8 @@ whole tab. The panel's keys are an action registry (`panel_actions`, also `M._pa
 `make doc`) attached through `keys.attach` with a small stand-in tree: `node_at` gives a
 `{ kind = 'file', item = entry }` node on the file rows (`row_entry`), and nothing elsewhere. That brings `?`,
 the `.` menu and a footer (`ui/footer.lua`, updated on `CursorMoved`). `o` opens the file in
-the window the tab was opened from (or another file window there, else a new tab), `r` reverts
+the window the tab was opened from (or another file window there, else a new tab; never a diff
+side: `base.file_win`), `r` reverts
 entries with `client_file` (opened files of this workspace only) and re-renders the panel
 without the file. Panel lines put the name before its folder (`panel_line`). Shelf-vs-workspace puts the shelf left, the workspace file
 right. Before opening, `one_sided` takes out the files with nothing to diff: deleted files
@@ -1916,7 +1917,11 @@ diff sides, files opened from views) the user's global `number` / `relativenumbe
 copy the options of the plugin view they were opened from.
 
 #### `views/client.lua` (the biggest module)
-The client view ([§18.7](#187-you-open-the-client-view-p4)). `file_node` renders a file row
+The client view ([§18.7](#187-you-open-the-client-view-p4)). `o` opens a file in
+`view.origin_win` through `base.file_win`, which skips floats, plugin views and diff sides (a
+file `:edit`ed into a diff side shows as a diff, and Neovim restores diff mode when a file that
+window showed in the diff comes back); `:P4` from a diff tab doesn't make its window the
+origin. `file_node` renders a file row
 (action, icon, path, `#have/#head`, stale/unresolved badges, the `●`/dimmed changed marker,
 and in "Needs attention" the changelist). `build(view, data)` assembles the sections: header,
 Sync CL, Pending (per changelist, with shelves; a changelist starts open unless it has more

@@ -2444,13 +2444,14 @@ local function attach_footer(view, win)
 end
 
 --- Open a file from the view: in the window the user came from (previous tab when the view
---- has its own tab), else a new tab.
+--- has its own tab) or another file window of its tab, else a new tab. Never in a diff side
+--- (`base.file_win`): the file would show as a diff against the other side.
 function M.open_file(view, path)
   if not path or not path:match('^/') then
     return notify('no local file', vim.log.levels.WARN)
   end
-  local origin = view.origin_win
-  if origin and vim.api.nvim_win_is_valid(origin) then
+  local origin = require('perforated.views.base').file_win(view.origin_win)
+  if origin then
     vim.api.nvim_set_current_win(origin)
     vim.cmd('edit ' .. vim.fn.fnameescape(path))
   else
@@ -2606,8 +2607,12 @@ function M.open(ws, opts)
       view.win = show(view.buf, kind)
     end
     attach_footer(view, view.win)
-    -- `:P4` typed inside the view keeps the window files were opened from.
-    if vim.api.nvim_win_get_buf(origin) ~= view.buf then
+    -- `:P4` typed inside the view keeps the window files were opened from, and so does `:P4`
+    -- from a diff tab (files never open in a diff side).
+    if
+      vim.api.nvim_win_get_buf(origin) ~= view.buf
+      and not require('perforated.views.base').is_diff_win(origin)
+    then
       view.origin_win = origin
     end
     M.refresh(view)
