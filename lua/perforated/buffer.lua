@@ -35,6 +35,8 @@ local M = {}
 ---  read or written (checkout.lua: tells a permission-only change from a real one)
 ---@field seen { sig: string|false, t: integer }? the file's `disk_sig` taken just before its
 ---  last fstat, and when (vim.uv.now): BufEnter asks again only once it moved (bufenter.lua)
+---@field loading boolean?    the base is being printed
+---@field ready_cbs fun()[]? waiting for the file to show opened with its base (`when_ready`)
 
 local states = {} ---@type table<integer, perforated.BufState>
 local warned = {} ---@type table<string, true>  messages shown once per session
@@ -148,6 +150,39 @@ local function status_changed(st)
   require('perforated.status').update(st.buf)
 end
 
+--- Does the buffer show its file opened, with the base for its signs loaded (or given up on)?
+---@param st perforated.BufState
+---@return boolean
+local function ready(st)
+  return st.status == 'binary' or (st.status == 'opened' and st.base_spec ~= nil and not st.loading)
+end
+
+--- Run the callbacks waiting for the buffer to be ready (`when_ready`), once it is.
+---@param st perforated.BufState
+local function serve_ready(st)
+  local cbs = st.ready_cbs
+  if cbs and (ready(st) or states[st.buf] ~= st) then
+    st.ready_cbs = nil
+    for _, cb in ipairs(cbs) do
+      cb()
+    end
+  end
+end
+
+--- Call `cb` once the buffer shows its file opened, with the base for its signs loaded (or
+--- failed to load): at once (scheduled) when it already does, and also when the buffer is
+--- detached first. Callers bound the wait themselves (an fstat that never answers).
+---@param buf integer
+---@param cb fun()
+function M.when_ready(buf, cb)
+  local st = states[buf]
+  if not st or ready(st) then
+    return vim.schedule(cb)
+  end
+  st.ready_cbs = st.ready_cbs or {}
+  table.insert(st.ready_cbs, cb)
+end
+
 --- Apply a fresh fstat result to a buffer.
 ---@param buf integer
 ---@param rec table?
@@ -191,12 +226,14 @@ function M.apply(buf, rec, missing)
     M.load_base(buf)
   else
     st.base, st.base_text, st.base_spec, st.hunks = nil, nil, nil, {}
+    st.loading = nil
     require('perforated.signs').render(buf, {})
   end
 
   local co = require('perforated.checkout')
   co.on_status(buf, prev, st.status)
   status_changed(st)
+  serve_ready(st)
 end
 
 --- Fetch the base text for an opened buffer (cached per immutable revision).
@@ -215,13 +252,16 @@ function M.load_base(buf)
     st.base, st.base_text = {}, ''
     return M.update(buf)
   end
+  st.loading = true
   p4.print(st.ws, spec, { priority = 2 }, function(lines, err)
     local cur = states[buf]
     if not cur or cur.base_spec ~= spec then
       return
     end
+    cur.loading = nil
     if not lines then
       cur.base = nil
+      serve_ready(cur)
       dbg.error('buffer', 'buf %d: base %s failed: %s', buf, spec, tostring(err))
       local msg = 'could not load base for diff: ' .. tostring(err)
       if not warned[msg] then -- once per reason, like vim.notify_once
@@ -234,6 +274,7 @@ function M.load_base(buf)
     cur.base = lines
     cur.base_text = engine.join(lines)
     M.update(buf)
+    serve_ready(cur)
   end)
 end
 
@@ -455,6 +496,7 @@ function M.detach(buf)
     return
   end
   states[buf] = nil
+  serve_ready(st)
   if st.timer then
     st.timer:stop()
     st.timer:close()

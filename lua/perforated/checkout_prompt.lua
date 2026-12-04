@@ -195,7 +195,17 @@ function M.prompt(buf, verb, target)
     header[1] = name .. '  (not in depot)'
   end
   local action = verb == 'edit' and 'Check out' or 'Add'
+  -- Opened since the menu came up (from outside, or by a check-out it raced): an answer then
+  -- has nothing left to do, and must not make the file read-only or say it isn't opened.
+  local function opened_now()
+    local cur = buf and require('perforated.buffer').get(buf)
+    return cur ~= nil and (cur.status == 'opened' or cur.status == 'binary')
+  end
   local function not_now()
+    c.checking = nil
+    if opened_now() then
+      return
+    end
     if verb == 'edit' and buf and vim.api.nvim_buf_is_valid(buf) then
       vim.bo[buf].readonly = true -- honest: the file is still not checked out
     end
@@ -236,6 +246,13 @@ function M.prompt(buf, verb, target)
     #replay,
     tostring(ws.sticky_cl)
   )
+  if opened_now() then
+    dbg.info('checkout', 'buf %s: opened while the menu was up; answer ignored', tostring(buf))
+    if v == 'auto' or v == 'never' then
+      co._session[v] = true
+    end
+    return require('perforated.ui.float').replay(replay)
+  end
   if v == 'sticky' then
     run(nil)
   elseif v == 'pick' or v == 'new' then
@@ -250,6 +267,7 @@ function M.prompt(buf, verb, target)
         not_now()
       end
     end
+    c.checking = true -- until the check-out starts (or the choice is cancelled)
     if v == 'pick' then
       M.pick_change(ws, done)
     else

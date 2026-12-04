@@ -758,7 +758,22 @@ why keys, menus and help never disagree.
    the session), `S` never. Keys typed
    during the first 300 ms (`checkout.prompt_grace`) are treated as typing, not choices, and
    replayed.
-3. The choice runs `p4 edit` asynchronously. If you `:w` while it's in flight, `BufWritePre`
+3. The choice runs `p4 edit` asynchronously (`checkout_ops.edit`). From the menu's answer
+   until the buffer shows the file opened, the buffer is **checking out**
+   (`CheckoutState.checking`; for `c` / `n` it's set while the changelist is chosen or
+   created). `on_first_change`, check-out on write and the add prompt ignore a buffer that is:
+   `i` raises the menu before anything is typed, so the buffer's first real change can come
+   after the answer, when its status still says `clean`. When `p4 edit` answers, `pending`
+   (what writes wait for) clears and `Changed` is emitted. The poll's follow-up `fstat` (or
+   the buffer's own when the poll isn't running) then sets the status to `opened`, and
+   `load_base` prints the base and draws the signs. `buffer.when_ready` reports that moment,
+   and `checkout_ops.settle` waits for it (at most `runner.timeout`) before it clears `checking`,
+   closes the busy pop-up (a `toast.task` handed to `jobs.run`) and shows the result, last. The
+   caller's `cb` still runs as soon as p4 answers (`:P4 move` and the client view's reconcile
+   go on from there). A menu answered after the file got opened (`opened_now`: from outside
+   while the menu was up) changes nothing: no `readonly`, no "cancelled". Add on write works
+   the same way.
+4. If you `:w` while `p4 edit` is in flight, `BufWritePre`
    waits for it (`vim.wait`, up to `checkout.WRITE_WAIT_MS` or else `runner.timeout`; Ctrl-C
    stops it), with a message saying so. The file is made writable optimistically because
    Neovim checks write permission before any write autocmd runs. If the edit is still running
@@ -766,7 +781,7 @@ why keys, menus and help never disagree.
    `BufWritePre` and refuses the write (E505, on 0.11 and 0.12), so the buffer stays modified,
    `:wq` doesn't quit, and nothing lands in a file p4 may yet refuse to open. The old mode is
    kept in `refused_mode`, and `edit` puts it back if p4 opens the file.
-4. `FileChangedShell` for a permission-only change (p4 flipped the permission bit) is
+5. `FileChangedShell` for a permission-only change (p4 flipped the permission bit) is
    silenced. Neovim reports it as `mode`, but as `conflict` (W12) when the buffer has unsaved
    edits — the usual case right after a check-out — so the plugin compares the file's mtime and
    size with what it recorded when the buffer was read or written (`BufState.disk`, one
@@ -1207,7 +1222,9 @@ dropped by generation, and only one worker diff runs per buffer (`diffing` / `di
 isn't opened (found by the memory soak test); `rekey` recomputes keys after the case-handling
 is learned; a renamed buffer (`:saveas`) re-attaches for its new path; `find(path)` looks a
 buffer up by exact name (`vim.fn.bufnr()` treats its argument as a pattern); when enabled,
-blame and the LSP code-action server attach here.
+blame and the LSP code-action server attach here; `when_ready(buf, cb)` calls back once the
+buffer shows its file opened with the base for its signs loaded (or given up on), which a
+check-out waits for before reporting.
 
 #### `signs.lua`
 `render(buf, hunks)` — one extmark per hunk with `end_row` spreading the sign over the
@@ -1236,8 +1253,8 @@ command (each reports errors, refreshes affected buffers and emits `Changed`). T
 live in `checkout_ops.lua`, behind forwarders in `checkout.lua` (`checkout.edit` etc.): nothing
 runs them until a file is changed or a command is given. Global hooks
 are installed once and look up tracked buffers. `checkout.dirs` restricts automatic
-behaviour to some directories. `edit` and `add` show a centred `toast.busy` pop-up while p4
-runs. The write hooks compare the file written (`ev.match`) with the buffer's path: `:w
+behaviour to some directories. `edit` and `add` show a centred busy pop-up (`toast.task`)
+until their buffers show the files opened, and report only then (`settle`, §18.4). The write hooks compare the file written (`ev.match`) with the buffer's path: `:w
 other.c` doesn't touch the buffer's file, and offers to add `other.c` instead
 (`checkout_prompt.add_other`, which fstats it first). `M._session.skip_files` holds the files
 the add prompt's `s` silenced for the session, by path (`M._skipped` compares them case-folded
@@ -2025,7 +2042,8 @@ A lualine component showing `require('perforated').statusline()`.
 | `idle`, `swarm_url`, `reconcile_scope`, `integrate_target` | misc session state |
 
 **BufState** (`buffer.lua`): `buf`, `ws`, `path`, `key`, `status`, `rec` (fstat record),
-`base` / `base_text` / `base_spec`, `hunks`, `gen`, `timer`, `status_sig`.
+`base` / `base_text` / `base_spec`, `loading` (the base is being printed), `ready_cbs`
+(`when_ready` callers), `hunks`, `gen`, `timer`, `status_sig`.
 
 **fstat record** (p4's own fields): `depotFile`, `clientFile`, `haveRev`, `headRev`,
 `headChange`, `headType`, `headAction`, `type`, `action` (set when opened), `change`,

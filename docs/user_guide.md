@@ -43,7 +43,10 @@ The first change to an unopened (read-only) depot file opens a small menu next t
 - **Choosing a changelist.** `c` lists the default changelist, your pending ones and
   `+ new changelist…`.
 - **Checking out runs in the background.** `p4 edit` runs while a "Checking out a.c…" pop-up
-  shows, and you keep typing. A `:w` (or `:wq`) made before p4 answers waits for it, saying
+  shows, and you keep typing. The menu doesn't come back while the check-out is under way.
+  The pop-up stays until the check-out has finished: the file shows as opened in the
+  statusline and its gutter signs are drawn. Only then does the "edit: 1 file(s)" message
+  appear. A `:w` (or `:wq`) made before p4 answers waits for it, saying
   "Waiting for p4 edit of a.c before writing… (Ctrl-C to stop)", for up to `runner.timeout`
   (10 s). If p4 is still working when you press Ctrl-C or the time runs out, the file isn't
   written: Neovim reports it read-only, the buffer keeps your changes and `:wq` doesn't quit.
@@ -53,14 +56,16 @@ The first change to an unopened (read-only) depot file opens a small menu next t
 - **Typing through the menu is safe.** Keys typed in the first 300 ms after the menu appears
   count as text and are replayed into the buffer (`checkout.prompt_grace`).
 - **Cancelling isn't skipping.** `<Esc>`, or backing out of the changelist picker or the
-  description prompt, leaves the file unopened and read-only. Only `s` skips the buffer, and
+  description prompt, leaves the file unopened and read-only. If the file was opened while the
+  menu was up (from P4V or a terminal, say), your answer changes nothing. Only `s` skips the buffer, and
   `:e!` resets that. To check out later, reload with `:e!` and edit, or use `:P4 edit`.
 - **Without the menu.** `checkout = { prompt = false, on_write = true }` checks out silently
   when you save. `checkout.dirs` limits automatic check-out to the directories you list.
 
 ### Add on write
 
-Saving a new file inside the workspace offers to `p4 add` it, with the same menu. Its `s`
+Saving a new file inside the workspace offers to `p4 add` it, with the same menu. Saving
+again while the add is under way doesn't ask again. Its `s`
 means **don't ask again for this file**, for the rest of the session, even if you close and
 reopen it. `:w other.c` offers to add `other.c`, the file you wrote, not the buffer's own file.
 `checkout.add_on_write` is `'prompt'` (the default), `'auto'` or `false`.

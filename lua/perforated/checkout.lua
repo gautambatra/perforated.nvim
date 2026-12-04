@@ -4,7 +4,9 @@
 ---   first change → FileChangedRO (or the 'modified' flag for allwrite) → clear 'readonly' so Vim
 ---   doesn't warn → the change goes through → menu: <CR> sticky/default CL · c pick · n new ·
 ---   A always (session) · s skip (buffer; for add: this file, session) · S never (session) →
----   async `p4 edit` → refresh.
+---   async `p4 edit` → the poll's follow-up `fstat` → status `opened`, base, signs → the message.
+---   From the menu's answer until then the buffer is "checking out" (`checking`): changes in
+---   that time never bring the menu back.
 ---   BufWritePre waits (bounded, Ctrl-C stops it) for an in-flight edit so the write never
 ---   races it; if p4 is still working then, the write is refused (the file goes read-only).
 
@@ -17,7 +19,9 @@ local M = {}
 ---@class perforated.CheckoutState
 ---@field skip boolean?      user chose skip for this buffer
 ---@field wanted boolean?    modified before fstat answered; prompt once status is known
----@field pending boolean?   p4 edit/add in flight
+---@field pending boolean?   p4 edit in flight (a write waits for it)
+---@field checking boolean?  a check-out or add is under way: from the menu's answer (choosing
+---  or creating the changelist included) until the buffer shows the file opened, or it failed
 ---@field prompting boolean?
 ---@field scheduled boolean? a prompt is queued (FileChangedRO and the 'modified' hook both fire)
 ---@field restore fun()?     undo an optimistic chmod (on_write mode) if the edit fails
@@ -236,6 +240,7 @@ local function on_first_change(buf)
     st.status ~= 'clean'
     or c.skip
     or c.pending
+    or c.checking
     or c.scheduled
     or session.never
     or not allowed(st.path)
@@ -311,6 +316,7 @@ local function before_write(buf, ev)
   if
     st.status == 'clean'
     and not c.pending
+    and not c.checking
     and not c.skip
     and not session.never
     and allowed(st.path)
@@ -381,6 +387,7 @@ local function after_write(buf, ev)
   if
     st.status ~= 'new'
     or c.skip
+    or c.checking
     or session.never
     or M._skipped(st.ws, st.path)
     or not allowed(st.path)

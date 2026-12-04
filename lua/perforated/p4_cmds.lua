@@ -93,7 +93,7 @@ end
 ---@param paths string[]
 ---@param cb fun(res: perforated.RunResult)
 ---@param effect string  for the warning when it's stopped, e.g. 'reverted'
----@param busy string?  the pop-up
+---@param busy string|table|nil  the pop-up, or the caller's `toast.task` (which it closes)
 -- `escape = false` for `add`, which takes file names literally.
 local function file_cmd(ws, cmd, paths, cb, effect, busy, escape)
   local stdin = escape == false and paths or p4.escape_all(paths)
@@ -105,7 +105,8 @@ local function file_cmd(ws, cmd, paths, cb, effect, busy, escape)
   require('perforated.jobs').run(ws, title, cmd, {
     globals = { '-x', '-' },
     stdin = stdin,
-    busy = busy,
+    busy = type(busy) == 'string' and busy or nil,
+    task = type(busy) == 'table' and busy or nil,
     effect = effect,
     single = #paths == 1,
     -- A `<dir>/...` path: how many files it holds isn't known.

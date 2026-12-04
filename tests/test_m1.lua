@@ -222,12 +222,21 @@ T['checkout']['write right after choosing waits for the in-flight edit'] = funct
   H.eq(opened()['//depot/a.txt'], 'default')
 end
 
---- Wrap p4 so `p4 edit` takes `secs` seconds.
-local function slow_edit(secs)
+--- Wrap p4 so some commands are slow: `slow` maps a command (`edit`, `fstat`, `change`) to
+--- seconds. A number alone slows `p4 edit`.
+---@param slow number|table<string, number>
+local function slow_p4(slow)
+  if type(slow) == 'number' then
+    slow = { edit = slow }
+  end
+  local cases = {}
+  for cmd, secs in pairs(slow) do
+    cases[#cases + 1] = ('  *" %s "*|*" %s") sleep %s;;\n'):format(cmd, cmd, secs)
+  end
   local wrapper = server.dir .. '/slow-p4'
   H.write(
     wrapper,
-    ('#!/bin/sh\ncase "$*" in *" edit"*) sleep %s;; esac\nexec %s "$@"\n'):format(secs, P.p4)
+    ('#!/bin/sh\ncase "$*" in\n%sesac\nexec %s "$@"\n'):format(table.concat(cases), P.p4)
   )
   vim.uv.fs_chmod(wrapper, tonumber('755', 8))
   child.lua(
@@ -244,7 +253,7 @@ end
 T['checkout']['a write that outlasts the wait is refused, not raced; :wq stays'] = function()
   edit('a.txt')
   wait([[(require('perforated.buffer').get() or {}).status == 'clean']])
-  slow_edit(2)
+  slow_p4(2)
   child.lua([[require('perforated.checkout').WRITE_WAIT_MS = 400]])
   child.type_keys('x')
   wait_prompt()
@@ -266,7 +275,7 @@ end
 T['checkout']['Ctrl-C stops the wait; the file is left as it was'] = function()
   edit('a.txt')
   wait([[(require('perforated.buffer').get() or {}).status == 'clean']])
-  slow_edit(3)
+  slow_p4(3)
   child.type_keys('x')
   wait_prompt()
   child.type_keys('<CR>')
@@ -292,6 +301,127 @@ T['checkout']['Ctrl-C stops the wait; the file is left as it was'] = function()
   H.eq(on_disk('a.txt'):sub(1, 3), 'one')
   wait([[(require('perforated.buffer').get() or {}).status == 'opened']])
   H.eq(vim.fn.filewritable(root .. '/a.txt'), 1)
+end
+
+--- Record each plugin message with what the buffer showed when it came (B12: the message
+--- comes last).
+local function record_messages()
+  child.lua([[_G.said = {}
+    local toast = require('perforated.ui.toast')
+    local notify = toast.notify
+    toast.notify = function(msg, ...)
+      local st = require('perforated.buffer').get(0) or {}
+      table.insert(_G.said, { msg = msg, status = st.status, base = st.base ~= nil,
+        ro = vim.bo.readonly, busy = #vim.tbl_filter(function(t) return t.busy end,
+          toast.visible()) })
+      return notify(msg, ...)
+    end]])
+end
+
+---@param pat string
+---@return table?
+local function said(pat)
+  for _, m in ipairs(child.lua_get('_G.said')) do
+    if m.msg:find(pat, 1, true) then
+      return m
+    end
+  end
+end
+
+--- The menu doesn't come up within `ms`.
+local function no_prompt(ms)
+  H.eq(
+    child.lua_get(
+      ('vim.wait(%d, function() return require("perforated.ui.float").active ~= nil end, 10)'):format(
+        ms
+      )
+    ),
+    false
+  )
+end
+
+-- B12: `i` brings the menu up before anything is typed (the buffer is still unmodified), so the
+-- first character after it is the buffer's first change. Typed once `p4 edit` has answered but
+-- before the buffer shows the file opened, it used to bring the menu back; Esc on that one made
+-- the file read-only for good and said the check-out was cancelled.
+T['checkout']['typing while a check-out finishes never brings the menu back'] = function()
+  edit('a.txt')
+  wait([[(require('perforated.buffer').get() or {}).status == 'clean']])
+  slow_p4({ edit = 0.5, fstat = 1 })
+  record_messages()
+  child.type_keys('i')
+  wait_prompt()
+  child.type_keys('<CR>')
+  -- p4 edit has answered; the follow-up fstat hasn't.
+  wait([[require('perforated.checkout')._state(0).pending == false]])
+  H.eq(child.lua_get([[require('perforated.buffer').get().status]]), 'clean')
+  H.eq(said('edit: 1 file'), nil) -- not before the buffer shows it
+  child.type_keys('a')
+  no_prompt(300)
+  wait([[(require('perforated.buffer').get() or {}).status == 'opened']])
+  H.eq(H.wait_message(child, 'edit: 1 file'), true)
+  child.type_keys('<Esc>')
+  H.eq(child.bo.readonly, false)
+  H.eq(child.api.nvim_get_current_line(), 'aone')
+  H.eq(opened()['//depot/a.txt'], 'default')
+  H.eq(said('cancelled'), nil)
+  -- The message came last: the file shown opened, its base loaded, the busy pop-up gone.
+  local m = said('edit: 1 file')
+  H.eq({ m.status, m.base, m.ro, m.busy }, { 'opened', true, false, 0 })
+  H.eq(child.lua_get([[require('perforated.checkout')._state(0).checking]]), vim.NIL)
+end
+
+T['checkout']['typing while c lists the changelists never brings the menu back'] = function()
+  edit('a.txt')
+  wait([[(require('perforated.buffer').get() or {}).status == 'clean']])
+  slow_p4({ changes = 1 })
+  child.lua([[vim.ui.select = function(items, _, cb) cb(items[1]) end]]) -- default
+  child.type_keys('i')
+  wait_prompt()
+  child.type_keys('c', 'a') -- `p4 changes` still running: the buffer has the keys
+  no_prompt(300)
+  wait([[(require('perforated.buffer').get() or {}).status == 'opened']])
+  child.type_keys('<Esc>')
+  H.eq(opened()['//depot/a.txt'], 'default')
+  H.eq(child.bo.readonly, false)
+  H.eq(child.api.nvim_get_current_line(), 'aone')
+end
+
+T['checkout']['writing again while an add finishes never brings the menu back'] = function()
+  edit('new.txt')
+  wait([[(require('perforated.buffer').get() or {}).status == 'new']])
+  slow_p4({ fstat = 1 })
+  record_messages()
+  child.api.nvim_buf_set_lines(0, 0, -1, false, { 'fresh' })
+  child.cmd('write')
+  wait_prompt()
+  child.type_keys('<CR>')
+  -- p4 add has answered; the follow-up fstat hasn't.
+  wait([[vim.iter(require('perforated.core.log').entries()):any(function(e)
+    return vim.tbl_contains(e.argv, 'add') end)]])
+  H.eq(child.lua_get([[require('perforated.buffer').get().status]]), 'new')
+  child.api.nvim_buf_set_lines(0, 0, -1, false, { 'fresher' })
+  child.cmd('write')
+  no_prompt(300)
+  wait([[(require('perforated.buffer').get() or {}).status == 'opened']])
+  H.eq(opened()['//depot/new.txt'], 'default')
+  local m = said('add: 1 file')
+  H.eq(m and m.status, 'opened')
+end
+
+T['checkout']['an answer after the file was opened elsewhere changes nothing'] = function()
+  edit('a.txt')
+  wait([[(require('perforated.buffer').get() or {}).status == 'clean']])
+  record_messages()
+  child.type_keys('x')
+  wait_prompt()
+  -- Opened from outside (P4V, a terminal) while the menu is up; the plugin hears of it.
+  server:p4({ 'edit', root .. '/a.txt' }, { client = 'alice_ws', cwd = root })
+  child.lua([[require('perforated.buffer').refresh(vim.api.nvim_get_current_buf())]])
+  wait([[require('perforated.buffer').get().status == 'opened']])
+  child.type_keys('<Esc>')
+  H.eq(child.bo.readonly, false)
+  H.eq(said('cancelled'), nil)
 end
 
 T['checkout']['p4 edit flipping the mode bit does not trigger a file-changed prompt'] = function()

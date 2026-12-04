@@ -97,7 +97,67 @@ local function busy(fmt_one, fmt_many, paths)
     or fmt_many:format(#paths)
 end
 
---- p4 edit files into a changelist (nil/'default' = default CL).
+--- Wait until the buffers of a check-out (or add) show their files opened: status,
+--- statusline, base and signs, from the poll's follow-up `fstat` (or the buffer's own), then
+--- `cb`. At most `runner.timeout`: a follow-up that never answers mustn't hold the message.
+---@param bufs integer[]
+---@param cb fun()
+local function settle(bufs, cb)
+  local left, done, timer = #bufs, false, nil
+  local function finish()
+    if done then
+      return
+    end
+    done = true
+    if timer and not timer:is_closing() then
+      timer:stop()
+      timer:close()
+    end
+    cb()
+  end
+  if left == 0 then
+    return finish()
+  end
+  timer = vim.defer_fn(finish, require('perforated.config').get().runner.timeout)
+  for _, b in ipairs(bufs) do
+    require('perforated.buffer').when_ready(b, function()
+      left = left - 1
+      if left == 0 then
+        finish()
+      end
+    end)
+  end
+end
+M._settle = settle
+
+--- The end of a check-out or add, for its buffers: once those that p4 opened show it (`settle`),
+--- they stop being "checking out", the busy pop-up closes and the result is reported, last.
+---@param bufs integer[]  the operation's buffers
+---@param opened integer[]  those whose file p4 opened
+---@param task { done: fun() }
+---@param report_fn fun()
+local function conclude(bufs, opened, task, report_fn)
+  local waiting = {}
+  for _, b in ipairs(opened) do
+    waiting[b] = true
+  end
+  for _, b in ipairs(bufs) do
+    if not waiting[b] then
+      state(b).checking = nil
+    end
+  end
+  settle(opened, function()
+    for _, b in ipairs(opened) do
+      state(b).checking = nil
+    end
+    task.done()
+    report_fn()
+  end)
+end
+
+--- p4 edit files into a changelist (nil/'default' = default CL). The buffers are "checking out"
+--- (no second check-out menu or `p4 edit`) until they show the file opened; `cb` runs as soon
+--- as p4 answers, the message once the buffers are up to date.
 ---@param ws perforated.Workspace
 ---@param paths string[]
 ---@param cl string?
@@ -105,7 +165,8 @@ end
 function M.edit(ws, paths, cl, cb)
   local bufs = bufs_for(ws, paths)
   for _, b in ipairs(bufs) do
-    state(b).pending = true
+    local c = state(b)
+    c.pending, c.checking = true, true
   end
   local concrete = vim.tbl_filter(function(p)
     return not tree(p)
@@ -115,6 +176,9 @@ function M.edit(ws, paths, cl, cb)
     concrete[#concrete + 1] = st and st.path or nil
   end
   local restore = M.optimistic_writable(concrete)
+  local task = require('perforated.ui.toast').task(
+    busy('Checking out %s…', 'Checking out %d files…', paths)
+  )
   p4.edit(ws, paths, cl, function(res)
     for _, b in ipairs(bufs) do
       state(b).pending = false
@@ -147,18 +211,22 @@ function M.edit(ws, paths, cl, cb)
       end
       c.refused_mode = nil
     end
-    report('edit', res, #res.records)
     changed(ws, { files = paths })
+    local opened = {}
     for _, b in ipairs(bufs) do
       if ok and vim.api.nvim_buf_is_valid(b) then
         vim.bo[b].readonly = false
+        opened[#opened + 1] = b
       end
     end
     co.refresh_bufs(ws, bufs)
+    conclude(bufs, opened, task, function()
+      report('edit', res, #res.records)
+    end)
     if cb then
       cb(ok, res)
     end
-  end, busy('Checking out %s…', 'Checking out %d files…', paths))
+  end, task)
 end
 
 --- p4 add files into a changelist. `reconcile`: `paths` are `<dir>/...` paths, added by
@@ -170,16 +238,34 @@ end
 ---@param reconcile boolean?
 function M.add(ws, paths, cl, cb, reconcile)
   local bufs = bufs_for(ws, paths)
+  for _, b in ipairs(bufs) do
+    state(b).checking = true
+  end
   local add = reconcile and p4.reconcile_add or p4.add
+  local task = require('perforated.ui.toast').task(
+    busy('Opening %s for add…', 'Opening %d files for add…', paths)
+  )
   add(ws, paths, cl, function(res)
     local ok = #res.records > 0 and #res.errors == 0 and not res.stopped
-    report('add', res, #res.records)
     changed(ws, { files = paths })
     co.refresh_bufs(ws, bufs)
+    local added = {}
+    for _, r in ipairs(ok and res.records or {}) do
+      if r.clientFile then
+        added[p4.key(ws, r.clientFile)] = true
+      end
+    end
+    local opened = vim.tbl_filter(function(b)
+      local st = require('perforated.buffer').get(b)
+      return st ~= nil and added[st.key] == true
+    end, bufs)
+    conclude(bufs, opened, task, function()
+      report('add', res, #res.records)
+    end)
     if cb then
       cb(ok, res)
     end
-  end, busy('Opening %s for add…', 'Opening %d files for add…', paths))
+  end, task)
 end
 
 --- Revert files (confirmation is the caller's job). `unchanged` = `revert -a`.
