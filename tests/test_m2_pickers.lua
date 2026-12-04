@@ -366,7 +366,7 @@ T['changes'][':P4 changes -u bob shows only bob; D opens the CL diff'] = functio
     true
   )
   local names = child.lua_get(
-    [[vim.tbl_map(function(w) return vim.api.nvim_buf_get_name(vim.api.nvim_win_get_buf(w)) end, vim.api.nvim_tabpage_list_wins(0))]]
+    [[vim.tbl_map(function(w) return vim.api.nvim_buf_get_name(vim.api.nvim_win_get_buf(w)) end, vim.tbl_filter(function(w) return vim.api.nvim_win_get_config(w).relative == '' end, vim.api.nvim_tabpage_list_wins(0)))]] -- (not the floats: a "Loading …" note)
   )
   H.eq(vim.tbl_contains(names, 'perforated:////depot/b.txt#1'), true)
   H.eq(vim.tbl_contains(names, 'perforated:////depot/b.txt#2'), true)
@@ -400,7 +400,7 @@ T['changes']["a user's submitted CL expands into its files; d diffs one against 
   child.type_keys('d')
   H.eq(H.wait(child, [[#vim.api.nvim_list_tabpages() == 3]]), true)
   local names = child.lua_get(
-    [[vim.tbl_map(function(w) return vim.api.nvim_buf_get_name(vim.api.nvim_win_get_buf(w)) end, vim.api.nvim_tabpage_list_wins(0))]]
+    [[vim.tbl_map(function(w) return vim.api.nvim_buf_get_name(vim.api.nvim_win_get_buf(w)) end, vim.tbl_filter(function(w) return vim.api.nvim_win_get_config(w).relative == '' end, vim.api.nvim_tabpage_list_wins(0)))]] -- (not the floats: a "Loading …" note)
   )
   table.sort(names)
   H.eq(names, { 'perforated:////depot/b.txt#1', 'perforated:////depot/b.txt#2' })
@@ -415,7 +415,7 @@ T['changes']["a user's submitted CL expands into its files; d diffs one against 
   vim.uv.sleep(200)
   H.eq(H.wait(child, [[#vim.api.nvim_list_tabpages() == 3]]), true)
   local wins = child.lua_get(
-    [[vim.tbl_map(function(w) return vim.api.nvim_buf_get_name(vim.api.nvim_win_get_buf(w)) end, vim.api.nvim_tabpage_list_wins(0))]]
+    [[vim.tbl_map(function(w) return vim.api.nvim_buf_get_name(vim.api.nvim_win_get_buf(w)) end, vim.tbl_filter(function(w) return vim.api.nvim_win_get_config(w).relative == '' end, vim.api.nvim_tabpage_list_wins(0)))]] -- (not the floats: a "Loading …" note)
   )
   H.eq({ wins[1], wins[#wins] }, { 'perforated:////depot/b.txt#1', 'perforated:////depot/b.txt#2' })
   child.cmd('tabclose')

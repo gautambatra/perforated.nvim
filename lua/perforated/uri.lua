@@ -12,6 +12,8 @@ local M = {}
 M.PREFIX = 'perforated://'
 
 local waiting = {} ---@type table<integer, fun()[]>  buffer → callbacks for when it's filled
+local notes = {} ---@type table<integer, table<integer, integer>>  loading buffer → win → its note
+local note_group ---@type integer?
 local first_snapshot = {} ---@type table<integer, perforated.Snapshot>  buffer → its first read's
 
 --- Call `fn` once the buffer has its content (at once when it isn't loading).
@@ -23,6 +25,97 @@ function M.when_loaded(buf, fn)
   end
   waiting[buf] = waiting[buf] or {}
   table.insert(waiting[buf], fn)
+end
+
+--- "Loading …" while a revision loads: a float in the middle of each window showing the
+--- buffer (the buffer itself stays empty, so nothing of it is diffed). It follows the windows
+--- (shown later, resized, closed) and goes when the content (or the failure) arrives.
+
+local function close_note(f)
+  if vim.api.nvim_win_is_valid(f) then
+    pcall(vim.api.nvim_win_close, f, true)
+  end
+end
+
+--- Open, move or close the notes of a loading buffer to match the windows that show it.
+---@param buf integer
+local function place_notes(buf)
+  local mine = notes[buf]
+  if not mine then
+    return
+  end
+  local showing = {}
+  if vim.api.nvim_buf_is_valid(buf) and vim.b[buf].perforated_loaded == false then
+    for _, win in ipairs(vim.fn.win_findbuf(buf)) do
+      if vim.api.nvim_win_get_config(win).relative == '' then
+        showing[win] = true
+      end
+    end
+  end
+  for win, f in pairs(mine) do
+    if not showing[win] or not vim.api.nvim_win_is_valid(f) then
+      close_note(f)
+      mine[win] = nil
+    end
+  end
+  if
+    next(showing) == nil
+    and not (vim.api.nvim_buf_is_valid(buf) and vim.b[buf].perforated_loaded == false)
+  then
+    notes[buf] = nil
+    return
+  end
+  local text = (' Loading %s … '):format(vim.b[buf].perforated_spec or '')
+  for win in pairs(showing) do
+    local w, h = vim.api.nvim_win_get_width(win), vim.api.nvim_win_get_height(win)
+    local width = math.max(1, math.min(vim.fn.strdisplaywidth(text), w))
+    local top = (vim.fn.getwininfo(win)[1] or {}).winbar or 0 -- a float's row 0 is the winbar's
+    local cfg = {
+      relative = 'win',
+      win = win,
+      row = top + math.max(0, math.floor((h - 1) / 2)),
+      col = math.max(0, math.floor((w - width) / 2)),
+      width = width,
+      height = 1,
+    }
+    if mine[win] then
+      vim.api.nvim_win_set_config(mine[win], cfg)
+    else
+      local nb = vim.api.nvim_create_buf(false, true)
+      vim.bo[nb].bufhidden = 'wipe'
+      vim.api.nvim_buf_set_lines(nb, 0, -1, false, { text })
+      cfg.focusable, cfg.style, cfg.noautocmd, cfg.zindex = false, 'minimal', true, 40
+      local f = vim.api.nvim_open_win(nb, false, cfg)
+      vim.wo[f].winhighlight = 'Normal:PerforatedLoading'
+      mine[win] = f
+    end
+  end
+end
+
+local function place_all()
+  for buf in pairs(notes) do
+    place_notes(buf)
+  end
+end
+
+---@param buf integer
+local function start_notes(buf)
+  notes[buf] = notes[buf] or {}
+  if not note_group then
+    note_group = vim.api.nvim_create_augroup('perforated.uri.loading', { clear = true })
+    vim.api.nvim_create_autocmd({ 'BufWinEnter', 'WinResized', 'WinClosed', 'BufWipeout' }, {
+      group = note_group,
+      callback = function()
+        if next(notes) then
+          vim.schedule(place_all) -- (after the window settles: WinClosed's is still there)
+        end
+      end,
+    })
+  end
+  place_notes(buf)
+  vim.schedule(function()
+    place_notes(buf) -- a window opened right after the read started
+  end)
 end
 
 ---@param spec string
@@ -122,7 +215,7 @@ function M.read(buf, opts)
   vim.bo[buf].bufhidden = 'hide'
   vim.bo[buf].readonly = false -- a re-read: filling a 'readonly' buffer warns (W10)
   vim.bo[buf].modifiable = true
-  vim.api.nvim_buf_set_lines(buf, 0, -1, false, { ('loading %s …'):format(spec) })
+  vim.api.nvim_buf_set_lines(buf, 0, -1, false, {}) -- ("Loading …" floats over it)
   vim.bo[buf].modifiable = false
   vim.bo[buf].readonly = true
   local path = spec:gsub('[#@].*$', '')
@@ -130,6 +223,7 @@ function M.read(buf, opts)
   if ft then
     vim.bo[buf].filetype = ft
   end
+  start_notes(buf)
   M._fetch(buf, spec, gen, snapshot)
 end
 
@@ -167,6 +261,7 @@ function M._fetch(buf, spec, gen, snapshot)
     vim.bo[buf].readonly = true
     vim.bo[buf].modified = false
     vim.b[buf].perforated_loaded = true
+    place_notes(buf) -- the "Loading …" notes go
     -- (a failed read isn't in the snapshot: the next show asks again)
     vim.b[buf].perforated_snapshot = lines and snapshot and snapshot.id or nil
     for _, win in ipairs(vim.fn.win_findbuf(buf)) do

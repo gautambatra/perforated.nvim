@@ -88,8 +88,9 @@ end
 local DIFF_OPEN =
   [[#vim.tbl_filter(function(w) return vim.wo[w].diff end, vim.api.nvim_tabpage_list_wins(0)) == 2]]
 
+--- The names in the tab's windows (not the floats: a "Loading …" note while a revision loads).
 local WIN_NAMES =
-  [[(function() local t = vim.tbl_map(function(w) return vim.api.nvim_buf_get_name(vim.api.nvim_win_get_buf(w)) end, vim.api.nvim_tabpage_list_wins(0)); table.sort(t); return t end)()]]
+  [[(function() local t = vim.tbl_map(function(w) return vim.api.nvim_buf_get_name(vim.api.nvim_win_get_buf(w)) end, vim.tbl_filter(function(w) return vim.api.nvim_win_get_config(w).relative == '' end, vim.api.nvim_tabpage_list_wins(0))); table.sort(t); return t end)()]]
 
 --- p4 commands run since the log was cleared, as "cmd arg…" strings (global options dropped).
 local function p4_calls(pattern)

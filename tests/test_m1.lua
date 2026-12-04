@@ -1018,6 +1018,56 @@ T['ops']['perforated:// URIs load depot revisions'] = function()
   H.eq(child.bo.modifiable, false)
 end
 
+--- The "Loading …" notes on screen: { win = the window it is over, text, row, col, width }.
+local NOTES = [[(function()
+  local out = {}
+  for _, f in ipairs(vim.api.nvim_list_wins()) do
+    local c = vim.api.nvim_win_get_config(f)
+    local l = c.relative ~= '' and vim.api.nvim_buf_get_lines(vim.api.nvim_win_get_buf(f), 0, 1, false)[1] or ''
+    if l:find('Loading ', 1, true) then
+      out[#out + 1] = { win = c.win, text = l, row = c.row, col = c.col, width = c.width }
+    end
+  end
+  return out
+end)()]]
+
+-- A revision loading showed "loading //depot/… …" as its first line: at the top, easy to miss,
+-- and in a diff it was diffed as a changed line. Now a note floats in the middle of the window.
+T['ops']['a loading revision says so in the middle of its window, not in its text'] = function()
+  slow_p4({ print = 1.5 })
+  child.cmd('vsplit')
+  child.cmd('set winbar=header') -- (as a diff side has: the note centres below it)
+  child.cmd('edit ' .. vim.fn.fnameescape('perforated:////depot/b.txt#1'))
+  local win = child.api.nvim_get_current_win()
+  wait(NOTES .. '[1] ~= nil')
+  local n = child.lua_get(NOTES)
+  H.eq(#n, 1)
+  H.eq(n[1].win, win)
+  H.eq(vim.trim(n[1].text), 'Loading //depot/b.txt#1 …')
+  local h, w = child.api.nvim_win_get_height(win), child.api.nvim_win_get_width(win)
+  H.eq(n[1].row, 1 + math.floor((h - 1) / 2))
+  H.eq(n[1].col, math.floor((w - n[1].width) / 2))
+  H.eq(child.api.nvim_buf_get_lines(0, 0, -1, false), { '' }) -- nothing of it to diff
+  -- follows the window's size
+  child.cmd('vertical resize 30')
+  wait(NOTES .. ('[1].col == math.floor((30 - %d) / 2)'):format(n[1].width))
+  -- gone when the content arrives
+  wait('vim.b.perforated_loaded == true')
+  H.eq(child.api.nvim_buf_get_lines(0, 0, -1, false), { 'bee' })
+  wait('#' .. NOTES .. ' == 0')
+  -- gone with its window, and after a failed read (which says why in the buffer)
+  child.cmd('split')
+  child.cmd('edit ' .. vim.fn.fnameescape('perforated:////depot/b.txt#head'))
+  wait(NOTES .. '[1] ~= nil')
+  child.cmd('close')
+  wait('#' .. NOTES .. ' == 0')
+  child.cmd('edit ' .. vim.fn.fnameescape('perforated:////depot/nope.txt#1'))
+  wait(NOTES .. '[1] ~= nil')
+  wait('vim.b.perforated_loaded == true')
+  H.neq(child.api.nvim_buf_get_lines(0, 0, 1, false)[1]:find('could not load', 1, true), nil)
+  wait('#' .. NOTES .. ' == 0')
+end
+
 T['ops']['large files are diffed off the main thread'] = function()
   child.lua([[
     require('perforated.config').set({ signs = { max_lines = 3 } })

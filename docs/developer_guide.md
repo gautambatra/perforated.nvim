@@ -1355,7 +1355,11 @@ failed annotate is kept in `failed` (workspace key + spec → time) and not aske
 loads it directly (not relying on `BufReadCmd`, which doesn't fire inside other
 autocommands); `read(buf)` fills it asynchronously via `p4.print`, sets the filetype from the
 depot path, keeps the buffer read-only (with `readonly` off while writing, to avoid W10) and
-refreshes diff mode in windows showing it, lining the sides up again (`diff.view.align`, once more on the next tick: the new content's filler lines settle on the first redraw). Revision buffers outlive their views (`bufhidden=hide`), so
+refreshes diff mode in windows showing it, lining the sides up again (`diff.view.align`, once more on the next tick: the new content's filler lines settle on the first redraw).
+While a read runs the buffer is empty (nothing of it is diffed) and a "Loading <spec> …" float
+sits in the middle of each window showing it (`place_notes`: below the winbar, which a
+`relative = 'win'` float's row 0 is on; kept in step on BufWinEnter, WinResized, WinClosed and
+BufWipeout, all scheduled; closed when the content or the failure arrives). Revision buffers outlive their views (`bufhidden=hide`), so
 reusing one of a *mutable* spec (`@=CL` shelves, `#head`, `@label`) reads it again, keeping the
 old text until the new arrives; only numbered revisions (`#N`) are reused as they are.
 `buffer(ws, spec, snapshot)` takes a `p4.snapshot()` (the diff tab's): its first print of a

@@ -388,6 +388,8 @@ Neovim's diff mode (`]c`, `do`, `dp` all work).
 - `q` in either side, or `:q`, closes the whole tab. (In your own file, `q` only does this
   inside the diff tab.)
 - The mouse wheel over either side scrolls both, whichever window has focus.
+- While a depot revision is on its way, "Loading //depot/… …" shows in the middle of its side
+  (wherever a revision loads: a diff tab, a changelist's diff, a revision opened on its own).
 
 ### Identical, new and deleted files
 

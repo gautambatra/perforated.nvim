@@ -1108,7 +1108,7 @@ T['client view']['d on a shelved file diffs base vs shelf'] = function()
   child.type_keys('d')
   wait([[#vim.api.nvim_list_tabpages() == 3]])
   local names = child.lua_get(
-    [[vim.tbl_map(function(w) return vim.api.nvim_buf_get_name(vim.api.nvim_win_get_buf(w)) end, vim.api.nvim_tabpage_list_wins(0))]]
+    [[vim.tbl_map(function(w) return vim.api.nvim_buf_get_name(vim.api.nvim_win_get_buf(w)) end, vim.tbl_filter(function(w) return vim.api.nvim_win_get_config(w).relative == '' end, vim.api.nvim_tabpage_list_wins(0)))]] -- (not the floats: a "Loading …" note)
   )
   table.sort(names)
   H.eq(names, { 'perforated:////depot/a.txt#1', 'perforated:////depot/a.txt@=2' })
@@ -1730,7 +1730,7 @@ T['client view']['w diffs shelved vs workspace: one file, or the whole shelf in 
   child.type_keys('w')
   wait([[#vim.api.nvim_list_tabpages() == 3]])
   local names = child.lua_get(
-    [[vim.tbl_map(function(w) return vim.api.nvim_buf_get_name(vim.api.nvim_win_get_buf(w)) end, vim.api.nvim_tabpage_list_wins(0))]]
+    [[vim.tbl_map(function(w) return vim.api.nvim_buf_get_name(vim.api.nvim_win_get_buf(w)) end, vim.tbl_filter(function(w) return vim.api.nvim_win_get_config(w).relative == '' end, vim.api.nvim_tabpage_list_wins(0)))]] -- (not the floats: a "Loading …" note)
   )
   table.sort(names)
   H.eq(names, { root .. '/a.txt', 'perforated:////depot/a.txt@=2' })
@@ -1748,7 +1748,7 @@ T['client view']['w diffs shelved vs workspace: one file, or the whole shelf in 
     table
       .concat(
         child.lua_get(
-          [[vim.tbl_map(function(w) return vim.api.nvim_buf_get_name(vim.api.nvim_win_get_buf(w)) end, vim.api.nvim_tabpage_list_wins(0))]]
+          [[vim.tbl_map(function(w) return vim.api.nvim_buf_get_name(vim.api.nvim_win_get_buf(w)) end, vim.tbl_filter(function(w) return vim.api.nvim_win_get_config(w).relative == '' end, vim.api.nvim_tabpage_list_wins(0)))]] -- (not the floats: a "Loading …" note)
         ),
         ' '
       )
