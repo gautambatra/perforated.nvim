@@ -50,7 +50,7 @@ end
 --- Refresh of opened-file state, updating counts, buffers and toasts: one `fstat -Ro` of
 --- every opened file, or with `opts.files` (and opened files known) one `fstat` of those.
 ---@param ws perforated.Workspace
----@param opts { initial: boolean?, notify: boolean?, timeout: integer?, files: string[]? }?  timeout: ms (default: background)
+---@param opts { initial: boolean?, notify: boolean?, timeout: integer?, files: string[]?, known: table<string, table>? }?  timeout: ms (default: background); known: records of some `files` already known (`poll_follow.opened_with`)
 ---@param cb fun(recs: table[]?, res: perforated.RunResult)?  the opened records (nil: failed)
 function M.refresh(ws, opts, cb)
   opts = opts or {}

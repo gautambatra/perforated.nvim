@@ -46,7 +46,8 @@ The first change to an unopened (read-only) depot file opens a small menu next t
   shows, and you keep typing. The menu doesn't come back while the check-out is under way.
   The pop-up stays until the check-out has finished: the file shows as opened in the
   statusline and its gutter signs are drawn. Only then does the "edit: 1 file(s)" message
-  appear. A `:w` (or `:wq`) made before p4 answers waits for it, saying
+  appear. Once you've chosen, `p4 edit` is the only call to the server: the revision the signs
+  compare against loads while the menu is up. A `:w` (or `:wq`) made before p4 answers waits for it, saying
   "Waiting for p4 edit of a.c before writing… (Ctrl-C to stop)", for up to `runner.timeout`
   (10 s). If p4 is still working when you press Ctrl-C or the time runs out, the file isn't
   written: Neovim reports it read-only, the buffer keeps your changes and `:wq` doesn't quit.

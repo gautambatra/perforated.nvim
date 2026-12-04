@@ -424,6 +424,78 @@ T['checkout']['an answer after the file was opened elsewhere changes nothing'] =
   H.eq(said('cancelled'), nil)
 end
 
+-- B12b: the follow-up `fstat` and the base `print` used to come after `p4 edit`, one after the
+-- other. The record now comes from p4 edit's own answer, the base is printed while the menu is up.
+T['checkout']['after p4 edit, a check-out asks p4 nothing more'] = function()
+  edit('a.txt')
+  wait([[(require('perforated.buffer').get() or {}).status == 'clean']])
+  H.wait_idle(child)
+  record_messages()
+  child.type_keys('x')
+  wait_prompt()
+  -- The menu is up: the base is on its way already.
+  wait([[vim.iter(require('perforated.core.log').entries()):any(function(e)
+    return vim.tbl_contains(e.argv, 'print') end)]])
+  child.lua([[require('perforated.core.log').clear()]])
+  child.type_keys('<CR>')
+  wait([[(require('perforated.buffer').get() or {}).status == 'opened']])
+  H.eq(H.wait_message(child, 'edit: 1 file'), true)
+  H.wait_idle(child)
+  H.eq(H.p4_subcommands(child), { 'edit' })
+  local m = said('edit: 1 file')
+  H.eq({ m.status, m.base }, { 'opened', true })
+  wait([[#require('perforated.buffer').get().hunks == 1]])
+  -- The record is what fstat says.
+  local rec = child.lua_get([[require('perforated.buffer').get().rec]])
+  local out = server:p4({ '-ztag', 'fstat', root .. '/a.txt' }, { client = 'alice_ws', cwd = root })
+  for _, f in ipairs({ 'depotFile', 'haveRev', 'headRev', 'action', 'change', 'type' }) do
+    H.eq(rec[f], out.stdout:match('%.%.%. ' .. f .. ' (%S+)'))
+  end
+  H.eq(child.lua_get([[require('perforated').workspace().opened['//depot/a.txt'].action]]), 'edit')
+end
+
+T['checkout']['a later change without its record makes the follow-up ask p4'] = function()
+  edit('a.txt')
+  wait([[(require('perforated.buffer').get() or {}).status == 'clean']])
+  H.wait_idle(child)
+  local function follow_up(second)
+    child.lua(
+      [[local co, st = require('perforated.checkout'), require('perforated.buffer').get()
+      require('perforated.core.log').clear()
+      local rec = vim.tbl_extend('force', {}, st.rec, { action = 'edit', change = 'default' })
+      co.changed(st.ws, { files = { st.path }, records = { [st.key] = rec } })
+      if ... then co.changed(st.ws, { files = { st.path } }) end]],
+      { second }
+    )
+    H.wait_idle(child)
+    return H.p4_subcommands(child)
+  end
+  H.eq(vim.tbl_contains(follow_up(false), 'fstat'), false) -- the record it was given answers
+  H.eq(child.lua_get([[require('perforated.buffer').get().status]]), 'opened')
+  H.eq(vim.tbl_contains(follow_up(true), 'fstat'), true) -- the newer event didn't say: ask
+  H.eq(child.lua_get([[require('perforated.buffer').get().status]]), 'clean') -- p4: not opened
+end
+
+T['checkout']['a stale file is asked about after p4 edit'] = function()
+  server:p4({ 'edit', bob_root .. '/a.txt' }, { client = 'bob_ws', user = 'bob', cwd = bob_root })
+  H.write(bob_root .. '/a.txt', 'bob was here\n')
+  server:p4({ 'submit', '-d', 'bob change' }, { client = 'bob_ws', user = 'bob', cwd = bob_root })
+  edit('a.txt')
+  wait([[(require('perforated.buffer').get() or {}).status == 'clean']])
+  H.wait_idle(child)
+  child.type_keys('x')
+  wait_prompt()
+  H.wait_idle(child)
+  child.lua([[require('perforated.core.log').clear()]])
+  child.type_keys('<CR>')
+  wait([[(require('perforated.buffer').get() or {}).status == 'opened']])
+  H.wait_idle(child)
+  -- #1 of #2: the type opened is #1's, which only fstat knows.
+  H.eq(vim.tbl_contains(H.p4_subcommands(child), 'fstat'), true)
+  local rec = child.lua_get([[require('perforated.buffer').get().rec]])
+  H.eq({ rec.haveRev, rec.headRev, rec.action }, { '1', '2', 'edit' })
+end
+
 T['checkout']['p4 edit flipping the mode bit does not trigger a file-changed prompt'] = function()
   edit('a.txt')
   wait([[(require('perforated.buffer').get() or {}).status == 'clean']])

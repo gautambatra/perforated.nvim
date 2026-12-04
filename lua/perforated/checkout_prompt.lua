@@ -161,6 +161,10 @@ function M.prompt(buf, verb, target)
     return run(nil)
   end
 
+  -- While you choose: the base the signs need once the file is checked out.
+  if verb == 'edit' and buf then
+    require('perforated.checkout_ops').prefetch_base(st)
+  end
   -- Refresh the pending list meanwhile: a sticky CL that was submitted/deleted is dropped.
   if ws.sticky_cl and ws.sticky_cl ~= 'default' then
     p4.pending_changes(ws, function(changes)

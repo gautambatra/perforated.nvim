@@ -127,12 +127,14 @@ M.CHANGED_FILES_MAX = 500
 --- passed on as they are (a file just unshelved isn't in `ws.opened` yet). `keep_markers`: the
 --- files' content didn't change (a revert), so their changed markers need no new check.
 --- `what` without `files` says no file's opened state changed (`no_files` in the event).
+--- `records`: the files' new fstat records where the command's own answer gives them (path key
+--- → record), so the follow-up needn't ask p4 for those.
 ---@param ws perforated.Workspace
----@param what { files: string[]?, changes: boolean|string[]?, keep_markers: boolean? }?
+---@param what { files: string[]?, changes: boolean|string[]?, keep_markers: boolean?, records: table<string, table>? }?
 local function changed(ws, what)
   local data = { ws = ws.key }
   if what then
-    data.changes, data.keep_markers = what.changes, what.keep_markers
+    data.changes, data.keep_markers, data.records = what.changes, what.keep_markers, what.records
     data.no_files = what.files == nil or nil
     local files = what.files and #what.files <= M.CHANGED_FILES_MAX and {} or nil
     for _, f in ipairs(what.files or {}) do

@@ -10,8 +10,9 @@ local M = {}
 -- is running or owed, when the newest event came, and when the last refresh started.
 -- `owed`: an event not answered yet; `files`: what it named (path set), or `all`: everything;
 -- `waiters`: callers of `settled`. `named` / `named_all`: what the events since the last refresh
--- started named (path keys and depot paths) / an event named nothing.
-local follow = {} ---@type table<string, { timer: uv.uv_timer_t, running: boolean, again: boolean, event: integer, started: integer, owed: boolean, files: table<string, true>?, all: boolean, named: table<string, true>, named_all: boolean, waiters: fun(recs: table[]?, res: perforated.RunResult?)[] }>
+-- started named (path keys and depot paths) / an event named nothing. `known`: records the
+-- events gave for files they named (path key → record), answered without asking p4.
+local follow = {} ---@type table<string, { timer: uv.uv_timer_t, running: boolean, again: boolean, event: integer, started: integer, owed: boolean, files: table<string, true>?, all: boolean, named: table<string, true>, named_all: boolean, waiters: fun(recs: table[]?, res: perforated.RunResult?)[], known: table<string, table>? }>
 -- Refreshes running, per workspace key.
 local inflight = {} ---@type table<string, integer>
 
@@ -32,12 +33,39 @@ end
 
 --- The opened files after a change that named `files` (local or depot paths): one `fstat` of
 --- those, merged into `ws.opened` (a file no longer opened drops out). `named`: the answer per
---- local path key, for their buffers.
+--- local path key, for their buffers. `opts.known`: records already known for some of the files
+--- (path key → record, from the command that changed them): those aren't asked again, and
+--- when every file is known no p4 call runs at all.
 ---@param ws perforated.Workspace
 ---@param files string[]
----@param opts { timeout: integer? }
+---@param opts { timeout: integer?, known: table<string, table>? }
 ---@param cb fun(recs: table[]?, res: perforated.RunResult, named: table<string, { rec: table?, missing: string? }>?)
 function M.opened_with(ws, files, opts, cb)
+  local known, ask = opts.known or {}, {}
+  for _, path in ipairs(files) do
+    if not known[p4.key(ws, path)] then
+      ask[#ask + 1] = path
+    end
+  end
+  --- Add the known records to an answer.
+  local function with_known(opened, named)
+    for _, path in ipairs(files) do
+      local k = p4.key(ws, path)
+      local rec = known[k]
+      if rec then
+        opened[rec.depotFile] = rec
+        named[k] = { rec = rec }
+      end
+    end
+  end
+  if #ask == 0 then
+    local opened, named = vim.tbl_extend('force', {}, ws.opened), {}
+    with_known(opened, named)
+    return vim.schedule(function()
+      cb(sorted(opened), { ok = true, records = {}, errors = {}, warnings = {} }, named)
+    end)
+  end
+  files = ask
   p4.fstat(ws, files, { priority = 1, timeout = opts.timeout }, function(r)
     if not r.res.ok and next(r.files) == nil and next(r.missing) == nil then
       return cb(nil, r.res)
@@ -72,6 +100,7 @@ function M.opened_with(ws, files, opts, cb)
         named[k] = { missing = missing }
       end
     end
+    with_known(opened, named)
     cb(sorted(opened), r.res, named)
   end)
 end
@@ -159,7 +188,8 @@ local function follow_up(ws)
     return
   end
   local files = not f.all and f.files and vim.tbl_keys(f.files) or nil
-  f.owed, f.files, f.all = false, nil, false
+  local known = files and f.known or nil
+  f.owed, f.files, f.all, f.known = false, nil, false, nil
   if not files and f.started >= f.event then
     return serve(ws, ws.opened and sorted(ws.opened)) -- (or when that refresh ends)
   end
@@ -169,13 +199,17 @@ local function follow_up(ws)
   f.running = true
   -- Asked for by an action: the interactive timeout, so a slow server mustn't empty the view.
   local timeout = require('perforated.config').get().runner.timeout
-  require('perforated.poll').refresh(ws, { files = files, timeout = timeout }, function()
-    f.running = false
-    if f.again then
-      f.again = false
-      follow_up(ws)
+  require('perforated.poll').refresh(
+    ws,
+    { files = files, timeout = timeout, known = known },
+    function()
+      f.running = false
+      if f.again then
+        f.again = false
+        follow_up(ws)
+      end
     end
-  end)
+  )
 end
 
 --- A `Changed` event the poll follows (its workspace watched; not `poll`, `refresh` or
@@ -207,7 +241,14 @@ function M.on_changed(data)
     f.files = f.files or {}
     for _, p in ipairs(data.files) do
       f.files[p] = true
-      f.named[p:sub(1, 2) == '//' and p or p4.key(ws, p)] = true
+      local k = p:sub(1, 2) == '//' and p or p4.key(ws, p)
+      f.named[k] = true
+      -- The newest event about a file decides: one without its record means ask p4.
+      local rec = data.records and data.records[k]
+      if rec or f.known then
+        f.known = f.known or {}
+        f.known[k] = rec
+      end
     end
   else
     f.all, f.named_all = true, true

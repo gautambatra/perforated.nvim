@@ -155,6 +155,62 @@ local function conclude(bufs, opened, task, report_fn)
   end)
 end
 
+--- Start printing a buffer's base for after its check-out (the have revision: immutable, so it
+--- lands in the revision cache, and the `print` the opened buffer makes then is shared or
+--- answered from there). Called when the check-out menu opens, and with `p4 edit`.
+---@param st perforated.BufState?
+function M.prefetch_base(st)
+  local rec = st and st.status == 'clean' and st.rec
+  if rec and rec.depotFile and tonumber(rec.haveRev) and p4.is_text(rec) then
+    p4.print(st.ws, rec.depotFile .. '#' .. rec.haveRev, { priority = 2 }, function() end)
+  end
+end
+
+--- The fstat records of files `p4 edit` just opened, from its own answer and the buffers'
+--- records from before (so the follow-up needn't `fstat` them): action, change and workRev from
+--- p4, the rest as it was. Only for a clean answer about a file at its head revision (the type
+--- opened is then the head type) that doesn't lock (`+l`: the lock fields would change); any
+--- other file is left to the `fstat`.
+---@param ws perforated.Workspace
+---@param res perforated.RunResult
+---@param cl string?
+---@param bufs integer[]
+---@return table<string, table>? records by path key
+local function opened_records(ws, res, cl, bufs)
+  if #res.warnings > 0 or #res.errors > 0 or not res.ok then
+    return nil
+  end
+  local before = {}
+  for _, b in ipairs(bufs) do
+    local st = require('perforated.buffer').get(b)
+    if st and st.status == 'clean' and st.rec and not st.rec.action then
+      before[st.key] = st.rec
+    end
+  end
+  local out
+  for _, r in ipairs(res.records) do
+    local k = r.clientFile and p4.key(ws, vim.fs.normalize(r.clientFile))
+    local old = k and before[k]
+    local t = old and old.headType or ''
+    if
+      old
+      and r.action == 'edit'
+      and r.depotFile == old.depotFile
+      and r.workRev ~= nil
+      and r.workRev == old.haveRev
+      and old.haveRev == old.headRev
+      and not t:match('%+%w*l')
+    then
+      local rec = vim.tbl_extend('force', {}, old)
+      rec.action, rec.change, rec.type = 'edit', (cl and cl ~= 'default') and cl or 'default', t
+      out = out or {}
+      out[k] = rec
+    end
+  end
+  return out
+end
+M._opened_records = opened_records
+
 --- p4 edit files into a changelist (nil/'default' = default CL). The buffers are "checking out"
 --- (no second check-out menu or `p4 edit`) until they show the file opened; `cb` runs as soon
 --- as p4 answers, the message once the buffers are up to date.
@@ -179,6 +235,9 @@ function M.edit(ws, paths, cl, cb)
   local task = require('perforated.ui.toast').task(
     busy('Checking out %s…', 'Checking out %d files…', paths)
   )
+  for _, b in ipairs(bufs) do
+    M.prefetch_base(require('perforated.buffer').get(b))
+  end
   p4.edit(ws, paths, cl, function(res)
     for _, b in ipairs(bufs) do
       state(b).pending = false
@@ -211,7 +270,7 @@ function M.edit(ws, paths, cl, cb)
       end
       c.refused_mode = nil
     end
-    changed(ws, { files = paths })
+    changed(ws, { files = paths, records = ok and opened_records(ws, res, cl, bufs) or nil })
     local opened = {}
     for _, b in ipairs(bufs) do
       if ok and vim.api.nvim_buf_is_valid(b) then

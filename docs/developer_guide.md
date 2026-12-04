@@ -764,9 +764,14 @@ why keys, menus and help never disagree.
    created). `on_first_change`, check-out on write and the add prompt ignore a buffer that is:
    `i` raises the menu before anything is typed, so the buffer's first real change can come
    after the answer, when its status still says `clean`. When `p4 edit` answers, `pending`
-   (what writes wait for) clears and `Changed` is emitted. The poll's follow-up `fstat` (or
-   the buffer's own when the poll isn't running) then sets the status to `opened`, and
-   `load_base` prints the base and draws the signs. `buffer.when_ready` reports that moment,
+   (what writes wait for) clears and `Changed` is emitted with the files' new records
+   (`opened_records`: the buffer's record from before plus `p4 edit`'s action, the changelist
+   and workRev; only for a clean answer about a file at its head revision whose type doesn't
+   lock (`+l`), else the follow-up `fstat`s it). The poll's follow-up applies them, which sets the
+   status to `opened` without another p4 call, and `load_base` draws the signs from the base
+   printed while the menu was up (`checkout_ops.prefetch_base`: the have revision is
+   immutable, so it waits in the revision cache; with `A` or no menu, alongside `p4 edit`).
+   After the answer, a check-out runs no p4 call. `buffer.when_ready` reports that moment,
    and `checkout_ops.settle` waits for it (at most `runner.timeout`) before it clears `checking`,
    closes the busy pop-up (a `toast.task` handed to `jobs.run`) and shows the result, last. The
    caller's `cb` still runs as soon as p4 answers (`:P4 move` and the client view's reconcile
@@ -1294,7 +1299,11 @@ view would refresh twice). `begin` returns what the events since the last refres
 named (`named`, path keys and depot paths; `all` when one named nothing), and any other file
 whose record differs is still news (`poll_news.opened`'s `known`): a file opened, unshelved or
 synced elsewhere while the plugin changed another would otherwise show without its changed
-marker until `<F5>`. `refresh(ws, opts, cb)` passes the opened records to `cb` (nil on failure). The per-buffer `BufEnter` throttle table is cleaned on `BufWipeout` (another soak
+marker until `<F5>`. An event can carry the files' new records (`checkout.changed`'s
+`records`, path key → record: `p4 edit` builds them from its own answer); the follow-up then
+answers those files without asking p4 (`opts.known` to `opened_with`), and a later event
+naming the same file without one makes it ask again (the newest event decides).
+`refresh(ws, opts, cb)` passes the opened records to `cb` (nil on failure). The per-buffer `BufEnter` throttle table is cleaned on `BufWipeout` (another soak
 test finding).
 
 #### `modified.lua`

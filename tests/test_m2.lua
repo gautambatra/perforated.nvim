@@ -3782,7 +3782,7 @@ T['client view']['with the view closed, an edit and a revert ask for that file o
   wait([[require('perforated').workspace().opened ~= nil]])
   H.wait_idle(child)
   vim.uv.sleep(500)
-  local function status_after(fn, status)
+  local function status_after(fn, status, n)
     track_calls()
     child.lua(
       ("require('perforated.checkout').%s(require('perforated').workspace(), { %q })"):format(
@@ -3792,13 +3792,13 @@ T['client view']['with the view closed, an edit and a revert ask for that file o
     )
     wait(([[(require('perforated.buffer').get() or {}).status == %q]]):format(status))
     vim.uv.sleep(800) -- room for anything else that would run
-    -- One `fstat` of d.txt (the poll's follow-up), for its buffer and the opened files alike.
-    H.eq(count_calls({ 'fstat' }), { fstat = 1 })
-    H.eq(count_calls({ 'fstat -T' }), { ['fstat -T'] = 1 })
+    -- One `fstat` of d.txt (the poll's follow-up), for its buffer and the opened files alike;
+    -- none after an edit, whose own answer gives the record (B12b).
+    H.eq(count_calls({ 'fstat' }), n > 0 and { fstat = n } or {})
   end
-  status_after('edit', 'opened')
+  status_after('edit', 'opened', 0)
   H.eq(child.lua_get([[require('perforated').workspace().opened['//depot/d.txt'].action]]), 'edit')
-  status_after('revert', 'clean')
+  status_after('revert', 'clean', 1)
   H.eq(child.lua_get([[require('perforated').workspace().opened['//depot/d.txt'] == nil]]), true)
 end
 
@@ -3834,9 +3834,10 @@ T['client view']['after an edit the view asks for pending CLs and that file only
     for _, r in ipairs(d.opened or {}) do if r.depotFile == '//depot/d.txt' then return true end end
   end)()]]):format(view_expr(root)))
   vim.uv.sleep(800) -- room for anything else that would run
-  -- The opened files: one `fstat` of d.txt (the poll's follow-up), not of every opened file.
+  -- The opened files: none asked; p4 edit's answer gives d.txt's record (B12b), not even one
+  -- `fstat` of it, let alone of every opened file.
   H.eq(count_calls(SECTIONS), { ['changes -s pending'] = 1, ['diff -sa'] = 1 })
-  H.eq(count_calls({ 'fstat -T' }), { ['fstat -T'] = 1 })
+  H.eq(count_calls({ 'fstat' }), {})
   H.eq(row_of('d.txt'):find('●', 1, true), nil)
   H.neq(row_of('a.txt'):find('●', 1, true), nil) -- markers of other files stay
 end
