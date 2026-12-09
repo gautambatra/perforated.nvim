@@ -135,15 +135,24 @@ local prompting_paths = {}
 ---@param buf integer?
 ---@param verb 'edit'|'add'
 ---@param target { ws: perforated.Workspace, path: string, rec: table? }?
-function M.prompt(buf, verb, target)
+---@param on_done fun(result: 'added'|'failed'|'declined')?  once the answer is carried out:
+---  checked out / added, p4 refused it, or not now / skip / already opened
+function M.prompt(buf, verb, target, on_done)
+  local function finish(result)
+    local d = on_done
+    on_done = nil
+    if d then
+      d(result)
+    end
+  end
   local st = target or require('perforated.buffer').get(buf)
   if not st then
-    return
+    return finish('declined')
   end
   local key = p4.key(st.ws, st.path)
   local c = target and {} or co._state(buf)
   if c.prompting or prompting_paths[key] then
-    return
+    return finish('declined')
   end
   if target then
     buf = nil
@@ -154,7 +163,9 @@ function M.prompt(buf, verb, target)
     if cl then
       set_sticky(ws, cl, desc)
     end
-    op(ws, { st.path }, cl or ws.sticky_cl)
+    op(ws, { st.path }, cl or ws.sticky_cl, function(ok)
+      finish(ok and 'added' or 'failed')
+    end)
   end
 
   if co._session.auto then
@@ -255,6 +266,7 @@ function M.prompt(buf, verb, target)
     if v == 'auto' or v == 'never' then
       co._session[v] = true
     end
+    finish('declined')
     return require('perforated.ui.float').replay(replay)
   end
   if v == 'sticky' then
@@ -269,6 +281,7 @@ function M.prompt(buf, verb, target)
       else
         dbg.info('checkout', 'buf %s %s: target selection cancelled', tostring(buf), verb)
         not_now()
+        finish('declined')
       end
     end
     c.checking = true -- until the check-out starts (or the choice is cancelled)
@@ -282,6 +295,7 @@ function M.prompt(buf, verb, target)
     run(nil)
   elseif v == 'dismiss' then
     not_now()
+    finish('declined')
   else
     c.skip = true
     if verb == 'add' then
@@ -293,8 +307,79 @@ function M.prompt(buf, verb, target)
     if verb == 'edit' and buf and vim.api.nvim_buf_is_valid(buf) then
       vim.bo[buf].readonly = true -- honest: the file is still not checked out
     end
+    finish('declined')
   end
   require('perforated.ui.float').replay(replay)
+end
+
+--- Ask the held add questions in turn, then finish the quit: `quit_cmd` once every file is
+--- added or declined; Neovim stays open, saying why, when an add failed.
+---@param bufs integer[]
+---@param quit_cmd string
+local function ask_then_quit(bufs, quit_cmd)
+  local failed, i = {}, 0
+  local function step()
+    i = i + 1
+    local b = bufs[i]
+    if not b then
+      if #failed > 0 then
+        return notify(
+          ('Neovim stayed open: adding %s failed. :q to quit'):format(table.concat(failed, ', ')),
+          vim.log.levels.WARN
+        )
+      end
+      local ok, err = pcall(vim.cmd, quit_cmd)
+      if not ok then
+        notify(tostring(err):gsub('^Vim%(%a+%):', ''), vim.log.levels.WARN)
+      end
+      return
+    end
+    if not vim.api.nvim_buf_is_valid(b) then
+      return step()
+    end
+    local name = vim.fn.fnamemodify(vim.api.nvim_buf_get_name(b), ':t')
+    M.prompt(b, 'add', nil, function(result)
+      if result == 'failed' then
+        failed[#failed + 1] = name
+      end
+      step()
+    end)
+  end
+  step()
+end
+
+--- ExitPre: a write just asked to add a file and Neovim is about to exit (the write was `:x`,
+--- `:wq`, `:xa`, …). Hold the quit: Neovim refuses to quit when an ExitPre autocmd closes the
+--- window being quit, so that window is replaced by a split of itself. Then ask with the full
+--- menu and quit the way the user did: one window (`:x` in the last window) → `:quit`, several
+--- (`:xa`, `:wqa`) → `:qa`. (`:x` with other windows open closes one window: no ExitPre.)
+---@param asking table<integer, true>  buffers whose add question a write scheduled
+function M.hold_quit(asking)
+  local bufs = {}
+  for b in pairs(asking) do
+    if vim.api.nvim_buf_is_valid(b) then
+      bufs[#bufs + 1] = b
+    end
+  end
+  if #bufs == 0 then
+    return
+  end
+  table.sort(bufs)
+  local wins = 0
+  for _, w in ipairs(vim.api.nvim_list_wins()) do
+    if vim.api.nvim_win_get_config(w).relative == '' then
+      wins = wins + 1
+    end
+  end
+  local wp = vim.api.nvim_get_current_win()
+  if not pcall(vim.cmd, 'split') then
+    return -- (no room: the quit goes on; the questions are dropped, not asked mid-exit)
+  end
+  pcall(vim.api.nvim_win_close, wp, true)
+  dbg.info('checkout', 'quit held for %d add question(s)', #bufs)
+  vim.schedule(function()
+    ask_then_quit(bufs, wins > 1 and 'qa' or 'quit')
+  end)
 end
 
 return M

@@ -409,6 +409,96 @@ T['checkout']['writing again while an add finishes never brings the menu back'] 
   H.eq(m and m.status, 'opened')
 end
 
+--- Has the child Neovim exited? (Its RPC channel is gone.)
+local function exited(ms)
+  return vim.wait(ms or 5000, function()
+    return not pcall(child.lua_get, '1')
+  end, 50)
+end
+
+--- The text of the floats on screen (the open menu's among them).
+local MENU_TEXT = [[(function()
+  local out = {}
+  for _, w in ipairs(vim.api.nvim_list_wins()) do
+    if vim.api.nvim_win_get_config(w).relative ~= '' then
+      vim.list_extend(out, vim.api.nvim_buf_get_lines(vim.api.nvim_win_get_buf(w), 0, -1, false))
+    end
+  end
+  return table.concat(out, '\n')
+end)()]]
+
+-- B16: `:x` on a new file scheduled the add question, then quit; Neovim ran the question while
+-- shutting down, where the menu is never drawn (border and title only), and hung there until a
+-- key. Now the quit waits for the answer, with the whole menu.
+T['checkout'][':x on a new file asks before quitting; adding it then quits'] = function()
+  edit('new.txt')
+  wait([[(require('perforated.buffer').get() or {}).status == 'new']])
+  child.api.nvim_buf_set_lines(0, 0, -1, false, { 'fresh' })
+  child.type_keys(':x<CR>')
+  wait_prompt()
+  H.eq(child.lua_get('vim.v.exiting'), vim.NIL) -- asked before the exit, not during it
+  local text = child.lua_get(MENU_TEXT)
+  for _, item in ipairs({ 'Add to', 'choose changelist…', 'new changelist…' }) do
+    H.neq(text:find(item, 1, true), nil)
+  end
+  child.type_keys('<CR>')
+  H.eq(exited(), true)
+  H.eq(opened()['//depot/new.txt'], 'default')
+end
+
+T['checkout'][':x on a new file: not now quits without adding'] = function()
+  edit('new.txt')
+  wait([[(require('perforated.buffer').get() or {}).status == 'new']])
+  child.api.nvim_buf_set_lines(0, 0, -1, false, { 'fresh' })
+  child.type_keys(':x<CR>')
+  wait_prompt()
+  pcall(child.type_keys, '<Esc>') -- (it quits at once: type_keys may find the channel closed)
+  H.eq(exited(), true)
+  H.eq(opened()['//depot/new.txt'], nil)
+  H.eq(vim.fn.readfile(root .. '/new.txt'), { 'fresh' }) -- written all the same
+end
+
+T['checkout'][':x on a new file: a failed add keeps Neovim open and says so'] = function()
+  edit('new.txt')
+  wait([[(require('perforated.buffer').get() or {}).status == 'new']])
+  -- p4 add for a client that doesn't exist: refused
+  local wrapper = server.dir .. '/fail-add-p4'
+  H.write(
+    wrapper,
+    ('#!/bin/sh\ncase " $* " in *" add "*) exec %s -c nosuch_client "$@";; esac\nexec %s "$@"\n'):format(
+      P.p4,
+      P.p4
+    )
+  )
+  vim.uv.fs_chmod(wrapper, tonumber('755', 8))
+  child.lua(
+    'vim.g.perforated = vim.tbl_extend("force", vim.g.perforated, { p4 = ... })',
+    { wrapper }
+  )
+  child.lua([[require('perforated.config').reload()]])
+  child.api.nvim_buf_set_lines(0, 0, -1, false, { 'fresh' })
+  child.type_keys(':x<CR>')
+  wait_prompt()
+  child.type_keys('<CR>')
+  H.eq(H.wait_message(child, 'Neovim stayed open: adding new.txt failed'), true)
+  H.eq(exited(300), false)
+end
+
+T['checkout'][':x with another window open closes that window and asks there'] = function()
+  edit('new.txt')
+  wait([[(require('perforated.buffer').get() or {}).status == 'new']])
+  child.cmd('vsplit ' .. root .. '/a.txt')
+  child.cmd('wincmd p') -- back to new.txt
+  child.api.nvim_buf_set_lines(0, 0, -1, false, { 'fresh' })
+  child.type_keys(':x<CR>')
+  wait_prompt()
+  child.type_keys('<CR>')
+  wait([[(require('perforated.buffer').get(vim.fn.bufnr('new.txt')) or {}).status == 'opened']])
+  H.eq(exited(300), false)
+  H.eq(#child.api.nvim_list_wins() >= 1, true)
+  H.eq(vim.fs.basename(child.api.nvim_buf_get_name(0)), 'a.txt')
+end
+
 T['checkout']['an answer after the file was opened elsewhere changes nothing'] = function()
   edit('a.txt')
   wait([[(require('perforated.buffer').get() or {}).status == 'clean']])

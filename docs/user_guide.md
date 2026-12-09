@@ -69,6 +69,12 @@ Saving a new file inside the workspace offers to `p4 add` it, with the same menu
 again while the add is under way doesn't ask again. Its `s`
 means **don't ask again for this file**, for the rest of the session, even if you close and
 reopen it. `:w other.c` offers to add `other.c`, the file you wrote, not the buffer's own file.
+
+Saving and quitting at once (`:x`, `:wq` or `ZZ` in the last window, `:xa`) asks before Neovim
+exits, with the whole menu, a new changelist included. Neovim quits once the file is added, or
+straight away if you say not now or not to ask. If `p4 add` fails, Neovim stays open and shows
+why. With other windows open, `:x` just closes its window and the menu comes up in the next.
+
 `checkout.add_on_write` is `'prompt'` (the default), `'auto'` or `false`.
 
 ### Gutter signs and hunks

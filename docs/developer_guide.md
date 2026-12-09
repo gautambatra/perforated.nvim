@@ -1265,7 +1265,16 @@ The check-out flow in [§18.4](#184-you-start-typing-in-an-unopened-file), add-o
 command (each reports errors, refreshes affected buffers and emits `Changed`). The operations
 live in `checkout_ops.lua`, behind forwarders in `checkout.lua` (`checkout.edit` etc.): nothing
 runs them until a file is changed or a command is given. Global hooks
-are installed once and look up tracked buffers. `checkout.dirs` restricts automatic
+are installed once and look up tracked buffers. The add question is scheduled after
+`BufWritePost` (`asking[buf]`); a write that quits (`:x` in the last window, `:xa`) reaches
+`ExitPre` before it is asked, and Neovim runs scheduled callbacks while it shuts down, where a
+menu is never drawn. So `checkout_prompt.hold_quit` (from an ExitPre hook in `checkout.lua`;
+loaded only then) takes the pending questions and holds the quit:
+Neovim refuses to quit when an ExitPre autocmd closes the window being quit, so it replaces that
+window by a split of itself. `ask_then_quit` then asks each in turn (`checkout_prompt.prompt`'s
+`on_done`: added / failed / declined) and quits as the user did (`:quit` from one window, `:qa`
+from several), unless an add failed. The scheduled question does nothing once `v:exiting` is
+set. `checkout.dirs` restricts automatic
 behaviour to some directories. `edit` and `add` show a centred busy pop-up (`toast.task`)
 until their buffers show the files opened, and report only then (`settle`, §18.4). The write hooks compare the file written (`ev.match`) with the buffer's path: `:w
 other.c` doesn't touch the buffer's file, and offers to add `other.c` instead

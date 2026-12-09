@@ -54,6 +54,10 @@ function M._skipped(ws, path)
 end
 local group = vim.api.nvim_create_augroup('perforated.checkout', { clear = true })
 
+--- Add questions a write has scheduled and not asked yet (buf → true). A quit right after the
+--- write (`:x`, `:wq` in the last window, `:xa`) is held so they can be asked (ExitPre).
+local asking = {} ---@type table<integer, true>
+
 local function notify(msg, level)
   require('perforated.ui.toast').notify('[perforated] ' .. msg, level or vim.log.levels.INFO)
 end
@@ -402,7 +406,17 @@ local function after_write(buf, ev)
   elseif mode == 'auto' then
     return M.add(st.ws, { st.path }, st.ws.sticky_cl)
   end
+  asking[buf] = true
   vim.schedule(function()
+    if not asking[buf] then
+      return -- (asked by checkout_prompt.hold_quit)
+    end
+    asking[buf] = nil
+    -- Neovim runs scheduled callbacks while it shuts down, where a menu is never drawn (only
+    -- its border) and waits for a key with Neovim half-quit. ExitPre asks before that.
+    if vim.v.exiting ~= vim.NIL then
+      return
+    end
     if vim.api.nvim_buf_is_valid(buf) then
       M.prompt(buf, 'add')
     end
@@ -505,6 +519,16 @@ function M.attach(attached)
     end,
   })
   on('BufWritePre', before_write)
+  vim.api.nvim_create_autocmd('ExitPre', {
+    group = group,
+    callback = function()
+      if next(asking) then -- (a write that quits: checkout_prompt.hold_quit)
+        local bufs = asking
+        asking = {}
+        require('perforated.checkout_prompt').hold_quit(bufs)
+      end
+    end,
+  })
   on('BufWritePost', function(b, ev)
     remember_disk(b)
     local st = tracked(b) -- your own save isn't news from p4 (bufenter.lua)
