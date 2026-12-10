@@ -161,6 +161,12 @@ function M.revision(ws, rec, title, on_rev, this)
           vim.log.levels.ERROR
         )
       end
+      if not this then
+        -- filelog goes on with the file this one was renamed from, whose #N are its own.
+        revs = vim.tbl_filter(function(r)
+          return r.depotFile == rec.depotFile
+        end, revs)
+      end
       picker.pick({
         title = title,
         items = revs,

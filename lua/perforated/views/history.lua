@@ -179,9 +179,22 @@ function M.rev_actions(ctx)
       end,
     },
     {
+      id = 'sync_to_revision',
+      desc = 'Sync file to this revision',
+      keys = { 'g@' }, -- as on a file in the client view
+      kinds = K,
+      when = function(item)
+        -- (not the revisions of the file this one was branched from)
+        return ws.mode ~= 'connection' and item ~= nil and item.depotFile == ctx.depot
+      end,
+      run = function(items)
+        require('perforated.ops').sync_to_revision(ws, items[1].depotFile, items[1])
+      end,
+    },
+    {
       id = 'sync_to_change',
-      desc = 'Sync workspace to this CL',
-      keys = { 'g@' },
+      desc = 'Sync whole workspace to this CL',
+      keys = { 'gs' },
       kinds = K,
       when = function()
         return ws.mode ~= 'connection'

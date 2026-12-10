@@ -1897,8 +1897,15 @@ fills the backend's preview buffer itself and may do it later (telescope, snacks
 and the own list call it; snacks after `ctx.preview:reset()`, which may swap the window's
 buffer, so the buffer is read after it). The changelist pickers use
 `change_info.previewer(ws)`. Sources for `:P4 pick {pending|opened|submitted|users}`, and `revision(ws, rec, title, on_rev)`:
-one file's history (`filelog`, have revision marked), used by the client view's "Get revision…"
-and "Diff against revision…".
+one file's history (`filelog`, have revision marked), used by `ops.pick_revision` (the client view's
+"Sync to revision…", `:P4 sync %#`) and "Diff against revision…". Without `this` it leaves out
+the revisions of the file this one was renamed from (filelog lists those too, and their `#N`
+are another file's).
+
+`ops.sync_to_revision(ws, path, rev)` syncs one file to a revision. It asks `fstat` first: on a
+file opened at a later revision, `p4 sync file#N` answers "is opened at a later revision - not
+changed" but sets the have revision to N all the same (`workRev` stays), so signs and diffs
+would show everyone's changes since as the user's. There it offers revert + sync instead.
 
 `list.lua` is the plugin's own picker: a filter line (a `prompt` buffer), the list and an
 optional preview, as focusable floats, so Neovim's own motions and mouse clicks work in the

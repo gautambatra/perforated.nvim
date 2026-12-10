@@ -420,7 +420,7 @@ numbers, `//depot` paths, users and flags ([completion](docs/user_guide.md#comma
 | `:P4 changes` | Submitted changelists |
 | `:P4 shelve` / `:P4 unshelve CL` | Shelve, unshelve |
 | `:P4 submit [CL]` | Submit, after a confirmation |
-| `:P4 sync [path\|@CL]` | Sync the workspace, a path, or to a changelist |
+| `:P4 sync [path\|@CL\|%#]` | Sync the workspace, a path, or to a changelist; `%#` picks a revision of the current file |
 | `:P4 resolve` / `:P4 integrate [CL]` | Resolve with your merge tool, cherry-pick a changelist |
 | `:P4 opened` / `:P4 status` | Opened files / stale and unresolved files → quickfix |
 | `:P4 jobs` / `:P4 cancel` | Watch running jobs / stop them |

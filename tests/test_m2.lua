@@ -1493,7 +1493,7 @@ T['client view']['file menu: fixed order, groups, only what applies'] = function
     menu_labels('b.txt'),
     with_tail({
       'Open file',
-      'Get revision…',
+      'Sync to revision…',
       '-',
       'Revert if unchanged',
       'Revert',
@@ -1504,7 +1504,7 @@ T['client view']['file menu: fixed order, groups, only what applies'] = function
   -- c.txt is stale; a.txt (CL 2) can be shelved
   H.eq(
     vim.list_slice(menu_labels('c.txt'), 1, 3),
-    { 'Open file', 'Sync to latest revision', 'Get revision…' }
+    { 'Open file', 'Sync to latest revision', 'Sync to revision…' }
   )
   H.eq(vim.tbl_contains(menu_labels('a.txt'), 'Shelve'), true)
   H.eq(vim.tbl_contains(menu_labels('c.txt'), 'Resolve'), false) -- stale, not unresolved
@@ -1544,7 +1544,7 @@ T['client view']['g@ syncs a file to a picked revision; gD diffs against one'] =
   goto_line('c.txt')
   child.type_keys('g@')
   wait('_G.asked ~= nil')
-  H.eq(child.lua_get('_G.title'), 'Get revision of c.txt')
+  H.eq(child.lua_get('_G.title'), 'Sync c.txt to')
   local picked = child.lua_get('_G.picked')
   H.eq(#picked, 2)
   H.eq(picked[1]:match('^#2 ') ~= nil, true)

@@ -274,7 +274,7 @@ Folds are kept across refreshes.
   URL, quickfix, sync to the latest revision (when a file is stale), delete (when no files are
   opened in it); revert unchanged, revert, resolve (with unresolved files), move all files;
   shelve, unshelve, delete shelved files; new changelist, sync, switch client.
-- **On an opened file:** open, sync to the latest revision (when stale), get revision…; revert
+- **On an opened file:** open, sync to the latest revision (when stale), sync to revision…; revert
   if unchanged, revert, resolve (when unresolved), move, shelve; diff against the have revision, diff against revision…;
   history, annotate, time-lapse; mark; new changelist, sync, switch client.
 - **On a shelved file:** diff against its base, diff against the workspace file; unshelve it,
@@ -497,7 +497,8 @@ float, with the files a branch came from. A directory's history is its list of c
 
 - `<CR>` opens the action menu: `d` diff against the previous revision, `w` against your
   workspace file, `gd` describe, `K` view the changelist, `o` open the revision read-only,
-  `b` annotate it.
+  `b` annotate it, `g@` sync the file to this revision, `gs` sync the whole workspace to its
+  changelist.
 - **Comparing two revisions:** mark them with `m` (`u` clears) or select them with `V`, then
   `D` diffs them, older on the left. `gD` picks the other revision from the file's history.
 - Pages load as you reach the end, or with `gn`. `Q` moves the list to the location list.
@@ -627,8 +628,12 @@ changelist, `s` opens the description editor (pre-filled from `change.template`)
 - **The workspace:** `gS` / `<C-S-g>`, or `:P4 sync`.
 - **Files, to their latest revision:** `gs` on a file, a changelist or "Needs attention";
   `:P4 sync %` or `:P4 sync path…`.
+- **A file, to any revision:** `g@` on a revision in its history, `g@` on an opened file in the
+  client view or `:P4 sync %#` for the current file (both pick from a list), or
+  `:P4 sync file#3`. p4 can't take a file you have checked out back to an older revision, so
+  (except with a typed `file#3`) the plugin offers to revert it first, which loses your edits.
 - **To a changelist:** `g@` on any submitted changelist (Recent submitted, the Sync CL row,
-  `:P4 changes`, describe, history), `:P4 sync @12345`, or `:P4 sync @` to pick one. Labels and
+  `:P4 changes`, describe), `gs` on a revision in a file's history, `:P4 sync @12345`, or `:P4 sync @` to pick one. Labels and
   dates work too: `:P4 sync @mylabel`, `@2026/09/01`.
 
 Every sync asks first, with a **Preview** choice (`p4 sync -n`): how many files would be

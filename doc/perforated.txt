@@ -152,7 +152,7 @@ bang goes on the subcommand: `:P4 revert!`.
 
 :P4 sync                                                            *:P4-sync*
     Sync the whole workspace (:P4 sync), or get the latest revision of files
-    (:P4 sync %|path …); @CL / #head for a revision
+    (:P4 sync %|path …); @CL / #head for a revision, @ / %# to pick one
 
 :P4 timelapse                                                  *:P4-timelapse*
     Time-lapse: step through every revision of the current file (or a depot
@@ -233,7 +233,7 @@ Client view (:P4)                                     *perforated-client-view*
 
   Sync and merge
     gs                Sync to latest revision (file, changelist or section)
-    g@                Get revision… (file) / sync workspace to this CL (changelist)
+    g@                Sync to revision… (file) / sync workspace to this CL (changelist)
     R                 Resolve
     I                 Integrate into this workspace
 
@@ -303,7 +303,8 @@ File history (:P4 filelog)                                *perforated-history*
   o                        Open revision (read-only)
   t · <C-S-t>              Time-lapse
   b                        Annotate this revision
-  g@                       Sync workspace to this CL
+  g@                       Sync file to this revision
+  gs                       Sync whole workspace to this CL
   y                        Copy CL number
   gX                       Copy Swarm URL
 

@@ -1665,20 +1665,12 @@ local function actions(view)
     },
     {
       id = 'get_revision',
-      desc = 'Get revision…',
+      desc = 'Sync to revision…',
       keys = { 'g@' },
       kinds = { opened_file = true },
       when = local_with_history,
       run = function(items)
-        local it = items[1]
-        require('perforated.picker.sources').revision(
-          ws,
-          it,
-          'Get revision of ' .. vim.fn.fnamemodify(it.clientFile, ':t'),
-          function(r)
-            require('perforated.ops').sync(ws, { p4.escape(it.clientFile) .. '#' .. r.rev })
-          end
-        )
+        require('perforated.ops').pick_revision(ws, items[1].clientFile)
       end,
     },
     {
@@ -2863,7 +2855,7 @@ M.HELP_SECTIONS = {
       { 'get_latest', 'Sync to latest revision (file, changelist or section)' },
       'get_latest_change',
       'get_latest_attention',
-      { 'get_revision', 'Get revision… (file) / sync workspace to this CL (changelist)' },
+      { 'get_revision', 'Sync to revision… (file) / sync workspace to this CL (changelist)' },
       'sync_to_change',
       'resolve',
       'integrate',

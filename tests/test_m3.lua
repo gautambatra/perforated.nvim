@@ -266,6 +266,129 @@ T['m3']['history: float, d diffs vs previous, gd describes, paging, Q loclist'] 
   )
 end
 
+--- Confirmations: recorded in `_G.asked`, answered with `_G.answer`; pickers take `_G.take`.
+local function sync_stubs()
+  child.lua([[
+    _G.asked, _G.answer = {}, 1
+    require('perforated.ui.prompt').confirm = function(msg, choices)
+      table.insert(_G.asked, msg .. ' | ' .. choices:gsub('\n', '/'))
+      return _G.answer
+    end
+    require('perforated.picker').pick = function(spec)
+      _G.title, _G.listed = spec.title, vim.tbl_map(spec.format, spec.items)
+      for _, r in ipairs(spec.items) do
+        if r.rev == _G.take then return spec.on_choice({ r }) end
+      end
+    end
+  ]])
+end
+
+local function have(rel)
+  return server
+    :p4({ 'have', root .. '/' .. rel }, { client = 'alice_ws', cwd = root }).stdout
+    :match('#(%d+) %-')
+end
+
+local function wait_have(rel, rev)
+  local ok = vim.wait(10000, function()
+    return have(rel) == rev
+  end, 100)
+  H.eq({ ok, have(rel) }, { true, rev })
+end
+
+T['m3']['history: g@ syncs the file to the revision, gs the whole workspace to its CL'] = function()
+  sync_stubs()
+  child.cmd('P4 filelog')
+  wait_text('#3')
+  local labels = child.lua_get([[(function()
+    local keys, view = require('perforated.ui.keys'), require('perforated.views.history')._last
+    return vim.tbl_map(function(i) return (i.key or '') .. ' ' .. (i.label or '') end,
+      keys.menu_items(view.actions, view.tree:node_at(), view.menu_layout))
+  end)()]])
+  H.eq(vim.tbl_contains(labels, 'g@ Sync file to this revision'), true)
+  H.eq(vim.tbl_contains(labels, 'gs Sync whole workspace to this CL'), true)
+  goto_line('#2')
+  child.lua('_G.answer = 3') -- Cancel
+  child.type_keys('gs')
+  wait('#_G.asked == 1')
+  H.neq(child.lua_get('_G.asked[1]'):find('Sync the whole workspace to @2?', 1, true), nil)
+  child.lua('_G.answer = 1')
+  goto_line('#2')
+  child.type_keys('g@')
+  wait('#_G.asked == 2')
+  H.neq(child.lua_get('_G.asked[2]'):find('a.txt#2?', 1, true), nil)
+  wait_have('a.txt', '2')
+  wait([[#require('perforated.jobs').list() == 0]])
+  -- a revision of the file it was branched from isn't one of this file's
+  H.eq(
+    child.lua_get([[(function()
+      local ws = require('perforated').workspace()
+      for _, a in ipairs(require('perforated.views.history').rev_actions({ ws = ws, depot = '//depot/a.txt' })) do
+        if a.id == 'sync_to_revision' then
+          return { a.when({ depotFile = '//depot/a.txt' }), a.when({ depotFile = '//depot/old.txt' }) }
+        end
+      end
+    end)()]]),
+    { true, false }
+  )
+end
+
+-- p4 doesn't take an opened file back ("is opened at a later revision - not changed"), but
+-- records the older revision as the have one: the changes since would show as the user's.
+T['m3'][':P4 sync %# picks a revision; an opened file is only taken back by reverting it'] = function()
+  sync_stubs()
+  server:p4({ 'edit', root .. '/a.txt' }, { client = 'alice_ws', cwd = root })
+  H.write(root .. '/a.txt', 'mine\nB2\nC3\n')
+  child.lua([[_G.take = '1'; _G.answer = 2]]) -- Cancel
+  child.cmd('P4 sync %#')
+  wait('#_G.asked == 1')
+  H.eq(child.lua_get('_G.title'), 'Sync a.txt to')
+  H.eq(#child.lua_get('_G.listed'), 3)
+  H.neq(child.lua_get('_G.listed[1]'):find('(have)', 1, true), nil)
+  local asked = child.lua_get('_G.asked[1]')
+  H.neq(asked:find('a.txt is checked out at #3', 1, true), nil)
+  H.neq(asked:find('| &Revert and sync/&Cancel', 1, true), nil)
+  H.eq(H.wait(child, 'false', 500), false)
+  H.eq(have('a.txt'), '3') -- nothing moved
+  H.eq(vim.fn.readfile(root .. '/a.txt')[1], 'mine')
+  child.lua('_G.answer = 1')
+  child.cmd('P4 sync %#')
+  wait('#_G.asked == 2')
+  wait_have('a.txt', '1')
+  wait([[vim.api.nvim_buf_get_lines(0, 1, 2, false)[1] == 'a2']])
+  wait([[(require('perforated.buffer').get() or {}).status ~= 'opened']])
+  H.eq(server:p4({ 'opened', root .. '/a.txt' }, { client = 'alice_ws', cwd = root }).stdout, '')
+end
+
+T['m3']['sync to a revision: a newer one of an opened file, a deleted one, not a file of ours'] = function()
+  sync_stubs()
+  -- opened at #2: #3 is an ordinary sync (resolved later)
+  server:p4({ 'sync', root .. '/a.txt#2' }, { client = 'alice_ws', cwd = root })
+  server:p4({ 'edit', root .. '/a.txt' }, { client = 'alice_ws', cwd = root })
+  child.lua([[_G.answer = 3]])
+  local function to(path, rev)
+    child.lua(
+      [[
+        _G.asked, _G.r = {}, nil
+        local path, rev = ...
+        require('perforated.ops').sync_to_revision(require('perforated').workspace(), path, rev,
+          function(ok) _G.r = ok end)
+      ]],
+      { path, rev }
+    )
+    wait('_G.r == false')
+    return child.lua_get('_G.asked[1]')
+  end
+  H.neq(to('//depot/a.txt', { rev = '3', action = 'edit' }):find('&Sync/&Preview', 1, true), nil)
+  local asked = to('//depot/a.txt', { rev = '3', action = 'delete' })
+  H.neq(asked:find('your local copy will be removed', 1, true), nil)
+  asked = to('//depot/a.txt', { rev = '1', action = 'delete' })
+  H.neq(asked:find('Revert it and sync to #1', 1, true), nil)
+  H.neq(asked:find('your local copy will be removed', 1, true), nil)
+  H.eq(to('//depot/nope.txt', { rev = '1' }), vim.NIL)
+  H.eq(H.wait_message(child, 'nope.txt is not in this workspace'), true)
+end
+
 T['m3']['history of a local path pages too'] = function()
   child.lua([[require('perforated.config').set({ history = { limit = 2 } })]])
   child.lua(

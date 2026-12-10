@@ -900,7 +900,8 @@ end
 ---@param ws perforated.Workspace
 ---@param args string[]?  paths and revisions (`file#head`, `//...@123`, …)
 ---@param cb fun(ok: boolean)?
-function M.sync(ws, args, cb)
+---@param note string?  something more the confirmation should say
+function M.sync(ws, args, cb, note)
   cb = cb or function() end
   -- Every sync is confirmed, however it was started. With paths it's "get latest revision";
   -- without, a sync of the whole workspace.
@@ -921,6 +922,9 @@ function M.sync(ws, args, cb)
       shown
     )))
     or ('Get the latest revisions of %s?'):format(shown)
+  if note then
+    question = question .. '\n\n' .. note
+  end
   local sync_like = #args == 0 or ws_rev or (#args == 1 and args[1]:match('[@#]'))
   local verb = sync_like and '&Sync' or '&Get latest'
   local function start()
@@ -977,6 +981,98 @@ function M.pick_sync_change(ws)
         end
       end,
     })
+  end)
+end
+
+--- A file's record for `sync_to_revision` / `pick_revision`: `p4 fstat`, so its have and
+--- opened revisions are current. nil (with a message) when it isn't a file of the workspace.
+---@param ws perforated.Workspace
+---@param path string  depot or local path
+---@param cb fun(rec: table?)
+local function file_record(ws, path, cb)
+  local release = require('perforated.ui.prompt').hold(vim.fs.basename(path))
+  ws:run(
+    { 'fstat', '-T', 'depotFile,clientFile,haveRev,workRev,action', p4.escape(path) },
+    {},
+    function(res)
+      release()
+      local rec = res.records[1]
+      if rec and rec.clientFile then
+        return cb(rec)
+      end
+      notify(
+        not rec and res.errors[1] or (vim.fs.basename(path) .. ' is not in this workspace'),
+        vim.log.levels.WARN
+      )
+      cb(nil)
+    end
+  )
+end
+
+--- Sync one file to one of its revisions (confirmed). p4 can't take a file opened for edit
+--- back to an older revision: it leaves the file as it is but records the older one as the
+--- have revision, so that other people's changes since would show as the user's own. There the
+--- choice is to revert it first.
+---@param ws perforated.Workspace
+---@param path string  depot or local path
+---@param rev { rev: string, action: string? }
+---@param cb fun(ok: boolean)?
+function M.sync_to_revision(ws, path, rev, cb)
+  cb = cb or function() end
+  file_record(ws, path, function(rec)
+    if not rec then
+      return cb(false)
+    end
+    local args = { p4.escape(rec.clientFile) .. '#' .. rev.rev }
+    local note = require('perforated.history').deleted(rev.action)
+        and 'The file is deleted at this revision: your local copy will be removed.'
+      or nil
+    local work = rec.action and tonumber(rec.workRev)
+    if not (work and tonumber(rev.rev) and tonumber(rev.rev) < work) then
+      return M.sync(ws, args, cb, note)
+    end
+    local name = vim.fs.basename(rec.clientFile)
+    if rec.action:match('^move/') then
+      notify(('%s is being moved: revert that first'):format(name), vim.log.levels.WARN)
+      return cb(false)
+    end
+    local question = ("%s is checked out at #%s: p4 can't take it back to #%s while it's open.\n\n"):format(
+      name,
+      rec.workRev,
+      rev.rev
+    ) .. ('Revert it and sync to #%s? Your changes to it are lost.'):format(rev.rev)
+    if note then
+      question = question .. '\n' .. note
+    end
+    if not confirm(question, '&Revert and sync\n&Cancel') then
+      return cb(false)
+    end
+    co.revert(ws, { rec.clientFile }, false, function(ok)
+      if not ok then
+        return cb(false)
+      end
+      local shown = vim.fn.fnamemodify(rec.clientFile, ':~:.') .. '#' .. rev.rev
+      M._run_sync(ws, args, shown, nil, true, cb)
+    end)
+  end)
+end
+
+--- Pick one of a file's revisions, then sync the file to it (`:P4 sync %#`, `g@` on a file).
+---@param ws perforated.Workspace
+---@param path string  depot or local path
+function M.pick_revision(ws, path)
+  file_record(ws, path, function(rec)
+    if not rec then
+      return
+    end
+    require('perforated.picker.sources').revision(
+      ws,
+      rec,
+      ('Sync %s to'):format(vim.fs.basename(rec.clientFile)),
+      function(r)
+        M.sync_to_revision(ws, r.depotFile, r)
+      end
+    )
   end)
 end
 

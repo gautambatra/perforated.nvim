@@ -673,11 +673,18 @@ M.commands = {
 
   sync = {
     scope = 'workspace',
-    desc = 'Sync the whole workspace (:P4 sync), or get the latest revision of files (:P4 sync %|path …); @CL / #head for a revision',
+    desc = 'Sync the whole workspace (:P4 sync), or get the latest revision of files (:P4 sync %|path …); @CL / #head for a revision, @ / %# to pick one',
     complete = { files = true, depot = true },
     run = function(ws, _, args)
       if #args == 1 and args[1] == '@' then
         return require('perforated.ops').pick_sync_change(ws) -- pick a changelist
+      end
+      local file = #args == 1 and args[1]:match('^(.+)#$')
+      if file and not vim.uv.fs_stat(vim.fn.fnamemodify(args[1], ':p')) then -- pick a revision of it
+        local spec = file == '%' and vim.b.perforated_spec -- (in a depot revision: that file)
+        local path = spec and spec:gsub('[#@].*$', '')
+          or (file:match('^//') and file or expand_path(file))
+        return require('perforated.ops').pick_revision(ws, path)
       end
       local out = {}
       for _, a in ipairs(args) do
