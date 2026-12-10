@@ -74,7 +74,7 @@ do
     H.write(('%s/src/f%d.c'):format(root, i), 'x')
   end
   local gc = 'collectgarbage(); collectgarbage(); return collectgarbage("count")'
-  local function measure(active, per_buffer)
+  local function measure(active)
     local c = H.child({
       fake = {
         rules = {
@@ -94,6 +94,7 @@ do
       },
       env = { P4CONFIG = active and '.p4config' or '.p4config-none' },
     })
+    c.lua('if jit then jit.off(); jit.flush() end') -- (see below)
     local before = c.lua(gc)
     c.cmd(('edit %s/src/f1.c'):format(root))
     if active then
@@ -101,10 +102,6 @@ do
     end
     H.wait(c, 'false', 300)
     local one = c.lua(gc)
-    if not per_buffer then
-      c.stop()
-      return one - before
-    end
     for i = 2, 101 do
       c.cmd(('edit %s/src/f%d.c'):format(root, i))
     end
@@ -113,32 +110,22 @@ do
     c.stop()
     return one - before, (many - one) / 100
   end
-  -- Each fresh Neovim's reading after opening a file varies by about ±13 KB, dormant and
-  -- active alike: allocator state a full GC doesn't undo (waiting for in-flight p4 work to
-  -- finish made no difference). So: 7 runs of each, interleaved, and a trimmed mean (drop
-  -- the highest and lowest). Measured on 20+20 samples, that halves the spread of the result
-  -- compared with min-of-3 − min-of-3 (sd 3.7 vs 7.6 KB), whose low dormant outliers caused
-  -- the false failures. The minimum also read ~5 KB low; this doesn't.
-  local function trimmed(xs)
-    table.sort(xs)
-    local sum = 0
-    for i = 2, #xs - 1 do
-      sum = sum + xs[i]
-    end
-    return sum / (#xs - 2)
-  end
-  -- The per-buffer figure (100 more files) is slow to take and has never been flaky: only in the
-  -- first 3 runs, and as before, min − min.
+  -- With the JIT compiler off: its traces count as Lua memory, and which ones get compiled
+  -- differs from run to run (a fresh Neovim's reading varied by ±13 KB, so these budgets failed
+  -- at random). Without it the figures are the plugin's own code and data, and hardly vary:
+  -- best of 3 is enough.
   local d_one, d_per, a_one, a_per = {}, {}, {}, {}
-  for run = 1, 7 do
-    local per_buffer = run <= 3
-    local one, per = measure(false, per_buffer)
-    d_one[#d_one + 1], d_per[#d_per + 1] = one, per
-    one, per = measure(true, per_buffer)
-    a_one[#a_one + 1], a_per[#a_per + 1] = one, per
+  for run = 1, 3 do
+    d_one[run], d_per[run] = measure(false)
+    a_one[run], a_per[run] = measure(true)
   end
-  record('Lua memory: active workspace (code+state)', trimmed(a_one) - trimmed(d_one), 'KB', 260)
   local min = math.min
+  record(
+    'Lua memory: active workspace (code+state)',
+    min(unpack(a_one)) - min(unpack(d_one)),
+    'KB',
+    260
+  )
   record(
     'Lua memory: per attached buffer',
     math.max(min(unpack(a_per)) - min(unpack(d_per)), 0),
