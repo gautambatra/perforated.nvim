@@ -1158,6 +1158,28 @@ T['ops']['a loading revision says so in the middle of its window, not in its tex
   wait('#' .. NOTES .. ' == 0')
 end
 
+-- The re-alignment of a filled-in diff waits for the next loop: a window closed by then (<Tab> to
+-- the next file) was written to all the same ("Invalid window id").
+T['ops']['a diff closed just as its revision arrives raises no error'] = function()
+  slow_p4({ print = 0.5 })
+  child.lua([[
+    local dv = require('perforated.diff.view')
+    local align = dv.align
+    dv.align = function(ref, other, ...)
+      align(ref, other, ...)
+      if not _G.closing and vim.b[vim.api.nvim_win_get_buf(other)].perforated_loaded then
+        _G.closing = ref
+        vim.schedule(function() vim.api.nvim_win_close(ref, true) end) -- before the re-alignment
+      end
+    end
+  ]])
+  child.cmd('P4 diff')
+  wait('_G.closing ~= nil and not vim.api.nvim_win_is_valid(_G.closing)')
+  child.lua('vim.wait(50)') -- (the re-alignment has run)
+  H.eq(child.cmd_capture('messages'):find('Invalid window', 1, true), nil)
+  H.eq(child.lua_get('vim.v.errmsg'), '')
+end
+
 T['ops']['large files are diffed off the main thread'] = function()
   child.lua([[
     require('perforated.config').set({ signs = { max_lines = 3 } })

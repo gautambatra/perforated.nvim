@@ -1364,7 +1364,7 @@ failed annotate is kept in `failed` (workspace key + spec → time) and not aske
 loads it directly (not relying on `BufReadCmd`, which doesn't fire inside other
 autocommands); `read(buf)` fills it asynchronously via `p4.print`, sets the filetype from the
 depot path, keeps the buffer read-only (with `readonly` off while writing, to avoid W10) and
-refreshes diff mode in windows showing it, lining the sides up again (`diff.view.align`, once more on the next tick: the new content's filler lines settle on the first redraw).
+refreshes diff mode in windows showing it, lining the sides up again (`diff.view.align`, once more on the next tick: the new content's filler lines settle on the first redraw; skipped when a window has closed by then).
 While a read runs the buffer is empty (nothing of it is diffed) and a "Loading <spec> …" float
 sits in the middle of each window showing it (`place_notes`: below the winbar, which a
 `relative = 'win'` float's row 0 is on; kept in step on BufWinEnter, WinResized, WinClosed and

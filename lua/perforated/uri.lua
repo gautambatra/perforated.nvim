@@ -279,6 +279,9 @@ function M._fetch(buf, spec, gen, snapshot)
             -- Again once drawn: the new content's diff (filler lines, folds) settles on the
             -- first redraw and can leave the sides out of line.
             vim.schedule(function()
+              if not vim.api.nvim_win_is_valid(other) then
+                return -- (closed meanwhile)
+              end
               dv.align(other, win, first_change)
               vim.w[other].perforated_first_change = nil
             end)
