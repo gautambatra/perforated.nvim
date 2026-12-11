@@ -98,7 +98,7 @@ function M.opened(ws)
       on_choice = function(chosen)
         for _, r in ipairs(chosen or {}) do
           if r.clientFile then
-            vim.cmd('edit ' .. vim.fn.fnameescape(r.clientFile))
+            require('perforated.load').open('edit', r.clientFile)
           end
         end
       end,

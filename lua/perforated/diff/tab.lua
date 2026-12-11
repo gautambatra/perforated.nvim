@@ -70,9 +70,7 @@ end
 
 --- Right side for a workspace file: its (loaded) buffer.
 local function workspace_buf(path)
-  local b = vim.fn.bufadd(path)
-  vim.fn.bufload(b)
-  return b
+  return require('perforated.load').buf(path)
 end
 
 local open_tab, change_again
@@ -699,7 +697,7 @@ open_tab = function(ws, title, entries, listed, focus, reload, snapshot)
     end
     vim.api.nvim_set_current_win(win)
     if target.path then
-      vim.cmd('edit ' .. vim.fn.fnameescape(target.path))
+      require('perforated.load').open('edit', target.path)
     elseif target.spec then
       vim.api.nvim_win_set_buf(win, require('perforated.uri').buffer(ws, target.spec))
     end

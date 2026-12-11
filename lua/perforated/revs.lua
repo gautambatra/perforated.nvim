@@ -40,9 +40,7 @@ end
 ---@return perforated.DiffSide
 local function diff_side(side)
   if side.path then
-    local b = vim.fn.bufadd(side.path)
-    vim.fn.bufload(b)
-    return { buf = b, label = side.label }
+    return { buf = require('perforated.load').buf(side.path), label = side.label }
   end
   return { spec = side.spec, empty = side.empty, label = side.label }
 end
@@ -67,7 +65,7 @@ end
 ---@param lnum integer?
 function M.open(ws, side, lnum)
   if side.path then
-    vim.cmd('tabedit ' .. vim.fn.fnameescape(side.path))
+    require('perforated.load').open('tabedit', side.path)
   elseif side.spec then
     local buf = require('perforated.uri').buffer(ws, side.spec)
     vim.cmd('tab sbuffer ' .. buf)

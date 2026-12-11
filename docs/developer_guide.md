@@ -552,6 +552,7 @@ lua/perforated/
     tab.lua                  multi-file diff tab with a file panel
     look.lua                 colours of diff windows (diff.colors / diff.syntax), per window
   same.lua                   "are these sides identical?" (digests / diff -sr / diff -sl / content)
+  load.lua                   loads workspace files; load errors are warnings when the file loaded
   revs.lua                   helpers for comparison sides (spec / path / empty)
   history.lua                filelog, annotate (+cache), Swarm URL
   timelapse.lua              time-lapse engine (annotate -a → every revision in memory)
@@ -1508,6 +1509,13 @@ it starts the single-file diff's "Opening diff view…" (`diff.view.start_busy`,
 earlier by `diff.view.open` and the client view's file diff), which `diff.view.pair` closes
 once both sides have their content (`uri.when_loaded`) and the identical answer closes at once.
 
+#### `load.lua`
+
+Opens workspace files: `buf(path)` (bufadd + bufload) and `open(cmd, path)` (`edit`, `tabedit`,
+`tabnew`). Neovim can raise an error for a file it did load (a damaged undo file, E823; a
+failing autocmd): if the file is loaded, that is a warning and the action goes on; otherwise the
+error is raised. Use these rather than `vim.fn.bufload` / `:edit` for the user's files.
+
 #### `revs.lua`
 Helpers for comparison sides (`{ spec }`, `{ path }`, `{ empty }`): `lines` (content),
 `diff` (identical-check, then a diff pair), `open` (a revision or file in a new tab), `where`
@@ -1867,7 +1875,7 @@ result of what they just did, stacking down, and `background` above the statusli
 polling news and finished jobs, stacking up; `_restack` lays out each group. The dismissal
 countdown starts at
 the user's first keypress (so a toast can't vanish unseen), toasts raised while unfocused wait
-for `FocusGained`; history for `:P4 messages`. `notify(msg, level, { place })` is how every module
+for `FocusGained`; visible ones move to a tab the user switches to (`_follow`, on TabEnter: a float belongs to its tab); history for `:P4 messages`. `notify(msg, level, { place })` is how every module
 tells the user something (never `vim.notify` directly): a toast titled by level (errors get
 `PerforatedToastErrorBorder`, info `PerforatedToastInfoBorder`), long lines wrapped, or
 `vim.notify` when `toast.backend = 'notify'`. Safe from fast (luv) callbacks. `show(title,

@@ -1531,6 +1531,63 @@ T['client view']['file menu: fixed order, groups, only what applies'] = function
   )
 end
 
+--- An undo file Neovim can't read for a workspace file (loading the file then raises E823).
+local function damage_undo(rel)
+  child.o.undodir = root .. '/.undo'
+  child.o.undofile = true
+  child.fn.mkdir(root .. '/.undo', 'p')
+  H.write(child.fn.undofile(root .. '/' .. rel), 'garbage')
+end
+
+-- Neovim loads a file whose undo file is damaged, but raises an error: `d` stopped there with a
+-- traceback (and worked the second time, the file being loaded by then).
+T['client view']['d and D open a file whose undo file is damaged, with a warning'] = function()
+  damage_undo('a.txt')
+  damage_undo('b.txt')
+  damage_undo('c.txt')
+  open_view()
+  goto_line('a.txt')
+  child.type_keys('d')
+  wait(
+    [[vim.wo.diff and #vim.tbl_filter(function(w) return vim.wo[w].diff end, vim.api.nvim_tabpage_list_wins(0)) == 2]]
+  )
+  H.eq(H.wait_message(child, 'a.txt: E823: Not an undo file'), true)
+  H.eq(H.wait_message(child, 'delete it to stop this error'), true)
+  -- (on screen: in the diff's tab, not left behind in the view's)
+  wait([[vim.iter(vim.api.nvim_tabpage_list_wins(0)):any(function(w)
+    local b = vim.api.nvim_win_get_buf(w)
+    return table.concat(vim.api.nvim_buf_get_lines(b, 0, -1, false)):find('E823', 1, true) ~= nil
+  end)]])
+  H.eq(child.cmd_capture('messages'):find('traceback', 1, true), nil)
+  child.cmd('tabclose')
+  H.write(root .. '/b.txt', 'b2\n')
+  H.write(root .. '/c.txt', 'c-mine\n')
+  goto_line('default')
+  child.type_keys('D')
+  wait([[vim.fn.bufloaded(vim.fn.bufnr('b.txt')) == 1]])
+  H.eq(H.wait_message(child, 'b.txt: E823: Not an undo file'), true)
+  wait('vim.fn.tabpagenr("$") > 1')
+  H.eq(child.cmd_capture('messages'):find('traceback', 1, true), nil)
+end
+
+T['client view']['o opens a file whose undo file is damaged; a real failure is still raised'] = function()
+  damage_undo('b.txt')
+  open_view()
+  goto_line('b.txt')
+  child.type_keys('o')
+  wait([[vim.api.nvim_buf_get_name(0):match('b.txt$') ~= nil]])
+  H.eq(H.wait_message(child, 'b.txt: E823: Not an undo file'), true)
+  H.eq(child.cmd_capture('messages'):find('traceback', 1, true), nil)
+  child.cmd('enew | set nohidden')
+  child.api.nvim_buf_set_lines(0, 0, -1, false, { 'unsaved' })
+  local r = child.lua(
+    [[return { pcall(require('perforated.load').open, 'edit', ...) }]],
+    { root .. '/c.txt' }
+  )
+  H.eq(r[1], false)
+  H.neq(r[2]:find('E37', 1, true), nil)
+end
+
 T['client view']['g@ syncs a file to a picked revision; gD diffs against one'] = function()
   open_view()
   child.lua([[

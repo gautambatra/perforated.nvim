@@ -66,6 +66,14 @@ local function setup()
     end,
   })
   vim.api.nvim_create_autocmd('VimResized', { group = group, callback = M._restack })
+  -- A float belongs to its tab: a message sent just before a tab opens (a diff's) would stay
+  -- behind, unseen.
+  vim.api.nvim_create_autocmd('TabEnter', {
+    group = group,
+    callback = function()
+      vim.schedule(M._follow)
+    end,
+  })
 end
 
 --- The user's global normal-mode `<C-c>`, if any (a buffer-local one keeps working by itself).
@@ -294,6 +302,20 @@ function M._render(t)
   shown[#shown + 1] = t
   M._restack()
   arm_activity()
+end
+
+--- Bring the visible toasts to the current tab.
+function M._follow()
+  local tab = vim.api.nvim_get_current_tabpage()
+  for _, t in ipairs(vim.list_slice(shown)) do
+    if
+      t.win
+      and vim.api.nvim_win_is_valid(t.win)
+      and vim.api.nvim_win_get_tabpage(t.win) ~= tab
+    then
+      M._redraw(t)
+    end
+  end
 end
 
 --- Show a visible toast's new content.

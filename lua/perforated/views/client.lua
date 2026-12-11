@@ -1034,9 +1034,7 @@ function M.diff_reconcile(ws, rec)
   if rec.action == 'delete' then
     right = { empty = 'deleted locally' }
   elseif rec.clientFile and rec.clientFile:match('^/') then
-    local buf = vim.fn.bufadd(rec.clientFile)
-    vim.fn.bufload(buf)
-    right = { buf = buf }
+    right = { buf = require('perforated.load').buf(rec.clientFile) }
   else
     return notify('no local file for ' .. (rec.depotFile or '?'), vim.log.levels.WARN)
   end
@@ -1190,8 +1188,7 @@ local function diff_file(rec, rev)
   local dview = require('perforated.diff.view')
   local buffer = require('perforated.buffer')
   dview.start_busy()
-  local buf = vim.fn.bufadd(path)
-  vim.fn.bufload(buf)
+  local buf = require('perforated.load').buf(path)
   if not buffer.get(buf) then
     -- Not attached yet (never opened in this session).
     require('perforated.core.activation').attach(
@@ -1813,7 +1810,7 @@ local function actions(view)
         return item and item.action ~= 'add' and item.action ~= 'branch' and item.clientFile ~= nil
       end,
       run = function(items)
-        vim.cmd('tabedit ' .. vim.fn.fnameescape(items[1].clientFile))
+        require('perforated.load').open('tabedit', items[1].clientFile)
         vim.schedule(function()
           require('perforated.views.annotate').open_buf(0)
         end)
@@ -2445,9 +2442,9 @@ function M.open_file(view, path)
   local origin = require('perforated.views.base').file_win(view.origin_win)
   if origin then
     vim.api.nvim_set_current_win(origin)
-    vim.cmd('edit ' .. vim.fn.fnameescape(path))
+    require('perforated.load').open('edit', path)
   else
-    vim.cmd('tabnew ' .. vim.fn.fnameescape(path))
+    require('perforated.load').open('tabnew', path)
     require('perforated.views.base').code_win(vim.api.nvim_get_current_win())
   end
 end
