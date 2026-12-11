@@ -187,15 +187,26 @@ function M.open(buf, rev, opts)
     return notify('invalid revision: ' .. tostring(rev), vim.log.levels.ERROR)
   end
   local ext = (opts and opts.external) or require('perforated.config').get().diff.tool == 'external'
-  local have = st.rec.haveRev and (st.rec.depotFile .. '#' .. st.rec.haveRev)
-  local left = spec and { spec = spec, label = spec == have and 'have' or nil }
-    or { empty = 'opened for add' }
+  local function left_side(rec, sp)
+    local have = rec.haveRev and (rec.depotFile .. '#' .. rec.haveRev)
+    return sp and { spec = sp, label = sp == have and 'have' or nil }
+      or { empty = 'opened for add' }
+  end
+  local left = left_side(st.rec, spec)
   M.start_busy()
   require('perforated.same').or_open(st.ws, left, { buf = buf }, function()
     if ext then
       return M.external(st.ws, st.path, spec)
     end
-    M.pair(st.ws, left, { buf = buf }, { spec = spec or nil, path = st.path })
+    M.pair(st.ws, left, { buf = buf }, {
+      spec = spec or nil,
+      path = st.path,
+      left = function()
+        local now = require('perforated.buffer').get(buf)
+        local sp = now and now.rec and M.resolve_spec(now.rec, rev)
+        return sp and left_side(now.rec, sp) or nil
+      end,
+    })
   end)
 end
 
@@ -398,55 +409,70 @@ M.side_buf = side_buf
 --- Line up the two sides of a diff. Scroll-bound windows only follow a window that scrolls
 --- itself, so a side shown with a remembered position (the user's file, read further down) or
 --- filled later (a revision arriving from p4) would stay out of line until the cursor went
---- there. `ref` is the side the other one follows; with `first_change` it moves to the first
---- change first (diff tab: each file opens at its first change).
---- A revision still on its way from p4 is empty, so against it every line is a change: the
---- window remembers it wants the first change (`w:perforated_first_change`) and the fetch
---- that fills the other side aligns again with it (once).
+--- there. `ref` is the side the other one follows; `place` moves both first: to the top of the
+--- file (how a diff opens), or back to the views `M.place` saved. At the top, the lines only
+--- the other side has above line 1 are scrolled into view.
 ---@param ref integer   window
 ---@param other integer window
----@param first_change boolean?
-function M.align(ref, other, first_change)
+---@param place 'top'|{ ref: table, other: table }|nil
+function M.align(ref, other, place)
   if not (vim.api.nvim_win_is_valid(ref) and vim.api.nvim_win_is_valid(other)) then
     return
   end
-  vim.w[ref].perforated_first_change = first_change or nil
-  local rbuf, obuf = vim.api.nvim_win_get_buf(ref), vim.api.nvim_win_get_buf(other)
-  -- The first change from our own diff of the two buffers: `]c` depends on when Neovim last
-  -- recomputed its diff (on 0.11 not yet, right after a revision was filled in).
-  local first
-  if first_change then
-    local rn, on = vim.api.nvim_buf_line_count(rbuf), vim.api.nvim_buf_line_count(obuf)
-    if rn <= 20000 and on <= 20000 then
-      local h = require('perforated.diff.engine').hunks(
-        vim.api.nvim_buf_get_lines(obuf, 0, -1, false),
-        vim.api.nvim_buf_get_lines(rbuf, 0, -1, false)
-      )[1]
-      first = h and { math.max(h.b_start, 1), math.max(h.a_start, 1) } or { 1, 1 }
-    end
+  local function restore(win, view)
+    pcall(vim.api.nvim_win_call, win, function()
+      vim.fn.winrestview(view)
+    end)
   end
-  pcall(vim.api.nvim_win_call, ref, function()
-    if first then
-      vim.api.nvim_win_set_cursor(0, { first[1], 0 })
-    elseif first_change then
-      vim.api.nvim_win_set_cursor(0, { 1, 0 })
-      if vim.fn.diff_hlID(1, 1) == 0 and vim.fn.diff_filler(1) == 0 then
-        vim.cmd('silent! normal! ]c')
-      end
-    end
-    vim.cmd('syncbind')
-  end)
-  -- The other side's cursor: its own first change, else the same distance below its (now
-  -- aligned) top line. Cursorbind keeps them together from the next movement on.
-  local line
-  if first then
-    line = first[2]
-  else
-    local offset = vim.api.nvim_win_get_cursor(ref)[1] - vim.fn.line('w0', ref)
-    line = vim.fn.line('w0', other) + offset
+  -- A revision still loading is empty: every line differs, and scroll binding would drag the
+  -- other side down to line it up. It is bound once it has its text.
+  for _, w in ipairs({ ref, other }) do
+    local loading = vim.b[vim.api.nvim_win_get_buf(w)].perforated_loaded == false
+    vim.wo[w][0].scrollbind = not loading
   end
-  line = math.max(1, math.min(line, vim.api.nvim_buf_line_count(obuf)))
-  pcall(vim.api.nvim_win_set_cursor, other, { line, 0 })
+  if type(place) == 'table' then
+    restore(ref, place.ref)
+    restore(other, place.other)
+    return
+  end
+  local function sync()
+    pcall(vim.api.nvim_win_call, ref, function()
+      vim.cmd('syncbind')
+    end)
+  end
+  if place == 'top' or vim.api.nvim_win_get_cursor(ref)[1] == 1 then
+    local top = { lnum = 1, topline = 1, topfill = 0, col = place == 'top' and 0 or nil }
+    -- Before syncbind too: it would scroll `ref` by what the other side showed until now.
+    restore(ref, top)
+    restore(other, top)
+    sync()
+    for _, w in ipairs({ ref, other }) do
+      vim.api.nvim_win_call(w, function()
+        top.topfill = math.min(vim.fn.diff_filler(1), vim.api.nvim_win_get_height(w) - 1)
+      end)
+      restore(w, top)
+    end
+    require('perforated.ui.scrollsync').settled()
+    return
+  end
+  sync()
+  -- The other side's cursor: the same distance below its (now aligned) top line. Cursorbind
+  -- keeps them together from the next movement on.
+  local offset = vim.api.nvim_win_get_cursor(ref)[1] - vim.fn.line('w0', ref)
+  local line = vim.fn.line('w0', other) + offset
+  local last = vim.api.nvim_buf_line_count(vim.api.nvim_win_get_buf(other))
+  pcall(vim.api.nvim_win_set_cursor, other, { math.max(1, math.min(line, last)), 0 })
+end
+
+--- The place both sides are at, for `align`.
+---@param ref integer
+---@param other integer
+---@return { ref: table, other: table }
+function M.place(ref, other)
+  return {
+    ref = vim.api.nvim_win_call(ref, vim.fn.winsaveview),
+    other = vim.api.nvim_win_call(other, vim.fn.winsaveview),
+  }
 end
 
 --- Turn diff mode on in windows, tolerating user OptionSet autocmds that throw.
@@ -479,24 +505,16 @@ end
 ---@param ws perforated.Workspace
 ---@param left perforated.DiffSide
 ---@param right perforated.DiffSide
----@param info { spec: string?, path: string? }?
+---@param info { spec: string?, path: string?, left: (fun(): perforated.DiffSide?)? }?  left: what
+--- the left side is now (`<F5>`: the have revision may have moved)
 ---@return table data  event payload
 function M.pair(ws, left, right, info)
   local rbuf = side_buf(ws, right)
-  -- Diffing the file you're in: keep your place in it (a new window would take the buffer's
-  -- last remembered position, possibly from another window).
-  local from_view
-  if vim.api.nvim_get_current_buf() == rbuf then
-    from_view = vim.fn.winsaveview()
-  end
   vim.cmd('tabnew')
   local scratch = vim.api.nvim_get_current_buf()
   local rwin = vim.api.nvim_get_current_win()
   require('perforated.views.base').code_win(rwin) -- the left side (vnew) copies it
   vim.api.nvim_win_set_buf(rwin, rbuf)
-  if from_view then
-    vim.fn.winrestview(from_view)
-  end
   if vim.api.nvim_buf_is_valid(scratch) and scratch ~= rbuf then
     pcall(vim.api.nvim_buf_delete, scratch, { force = true })
   end
@@ -510,9 +528,9 @@ function M.pair(ws, left, right, info)
   end
   M.diffthis({ lwin, rwin })
   require('perforated.diff.look').apply({ [lwin] = 'code', [rwin] = 'code' })
-  -- The revision follows the user's place in their file — again once the diff has been drawn
-  -- (diff folds settle on the first redraw and can scroll the window).
-  M.align(rwin, lwin)
+  -- At the top of the file; in line again once the diff has been drawn (diff folds settle on
+  -- the first redraw and can scroll a window).
+  M.align(rwin, lwin, 'top')
   vim.schedule(function()
     M.align(rwin, lwin)
   end)
@@ -550,12 +568,60 @@ function M.pair(ws, left, right, info)
   local function close()
     M.close_tab(tab)
   end
+  -- `<F5>`: workspace files as they are on disk, shelves and `#head` read again, the have
+  -- revision if it moved (`info.left`); back to the top.
+  local keys
+  local function refresh()
+    if not (vim.api.nvim_win_is_valid(lwin) and vim.api.nvim_win_is_valid(rwin)) then
+      return
+    end
+    for _, sd in ipairs({ left, right }) do
+      if sd.buf and vim.api.nvim_buf_is_valid(sd.buf) then
+        pcall(vim.cmd.checktime, sd.buf)
+      end
+    end
+    local new = info and info.left and info.left() or left
+    local from = { lbuf, rbuf }
+    if not vim.deep_equal(new, left) or new.spec then
+      lbuf = side_buf(ws, new)
+    end
+    if right.spec then
+      rbuf = side_buf(ws, right)
+    end
+    left = new
+    if lbuf ~= from[1] then
+      for _, w in ipairs({ lwin, rwin }) do
+        vim.api.nvim_win_call(w, function()
+          vim.cmd('diffoff')
+        end)
+      end
+      M.clear_header(lwin)
+      vim.api.nvim_win_set_buf(lwin, lbuf)
+      M.tab_keys_drop(tab, { from[1] })
+      M.diffthis({ lwin, rwin })
+      require('perforated.diff.look').apply({ [lwin] = 'code', [rwin] = 'code' })
+      M.header(lwin, ws, left)
+      M.side_win(lwin)
+      data.bufs.left, data.spec = lbuf, left.spec
+      keys(lbuf)
+    end
+    vim.api.nvim_win_call(rwin, function()
+      vim.cmd('diffupdate')
+    end)
+    M.align(rwin, lwin, 'top')
+    vim.schedule(function()
+      M.align(rwin, lwin)
+    end)
+  end
   -- `q` in both sides, the user's file included, but only inside this tab.
-  for _, b in ipairs({ lbuf, rbuf }) do
+  function keys(b)
     M.tab_key(tab, b, 'q', close, 'Close diff tab')
+    M.tab_key(tab, b, '<F5>', refresh, 'Refresh the diff')
     M.change_keys(tab, b)
     M.lookup_keys(tab, b, ws)
   end
+  keys(lbuf)
+  keys(rbuf)
   -- Closing either side (or the tab) closes the whole diff: diff mode is turned off on the
   -- user's file and PerforatedDiffClose fires exactly once.
   local aug = vim.api.nvim_create_augroup('perforated.diff.' .. tab, { clear = true })

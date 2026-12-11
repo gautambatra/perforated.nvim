@@ -517,10 +517,25 @@ open_tab = function(ws, title, entries, listed, focus, reload, snapshot)
     return s
   end
 
+  -- Where each file shown was left (see `diff.view.place`).
+  local places = setmetatable({}, { __mode = 'k' }) ---@type table<perforated.DiffEntry, table>
+
   local function show_now(i)
     local e = entries[i]
     if not e or state.current == i or not vim.api.nvim_tabpage_is_valid(tab) then
       return
+    end
+    -- Coming back to a file later finds it as it was left (an entry is new after a refresh).
+    local was = entries[state.current or 0]
+    if
+      was
+      and state.bufs
+      and vim.api.nvim_win_is_valid(lwin)
+      and vim.api.nvim_win_is_valid(rwin)
+      and vim.api.nvim_win_get_buf(lwin) == state.bufs[1]
+      and vim.api.nvim_win_get_buf(rwin) == state.bufs[2]
+    then
+      places[was] = dv.place(rwin, lwin)
     end
     state.current = i
     for _, w in ipairs({ lwin, rwin }) do
@@ -533,6 +548,7 @@ open_tab = function(ws, title, entries, listed, focus, reload, snapshot)
     end
     local l, r = side(e.left), side(e.right)
     local lbuf, rbuf = revision_buf(l), revision_buf(r)
+    state.bufs = { lbuf, rbuf }
     for _, pair in ipairs({ { lwin, lbuf, l }, { rwin, rbuf, r } }) do
       local w, b, sd = pair[1], pair[2], pair[3]
       if vim.api.nvim_win_is_valid(w) then
@@ -557,12 +573,12 @@ open_tab = function(ws, title, entries, listed, focus, reload, snapshot)
       end
     end
     dv.diffthis({ lwin, rwin })
-    -- Each file opens at its first change, both sides in line — again once drawn (diff folds
-    -- settle on the first redraw and can scroll a window).
-    dv.align(rwin, lwin, true)
+    -- Each file opens at the top, or where it was left; both sides in line — again once drawn
+    -- (diff folds settle on the first redraw and can scroll a window).
+    dv.align(rwin, lwin, places[e] or 'top')
     vim.schedule(function()
       if state.current == i then
-        dv.align(rwin, lwin, vim.w[rwin].perforated_first_change)
+        dv.align(rwin, lwin, places[e])
       end
     end)
     -- :diffoff / :diffthis fire OptionSet: a user hook may have reset the windows' colours.

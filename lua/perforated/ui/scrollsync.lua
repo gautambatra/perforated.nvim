@@ -46,7 +46,7 @@ local function sync_from(w, cur)
     vim.cmd('noautocmd call win_gotoid(' .. w .. ')')
     -- The first command in a window only records where it is; the second scroll syncs.
     local v = vim.fn.winsaveview() -- (not line('w0'): it could scroll to the cursor)
-    local at_top = v.topline == 1 and v.topfill == 0
+    local at_top = v.topline == 1 and v.topfill >= vim.fn.diff_filler(1)
     vim.cmd('normal! ' .. (at_top and '\5\25' or '\25\5'))
   end)
   vim.cmd('noautocmd call win_gotoid(' .. cur .. ')')
@@ -73,6 +73,16 @@ local function on_scrolled()
         end
       end
       return
+    end
+  end
+end
+
+--- The plugin has placed this tab's bound windows itself: that isn't the user scrolling.
+function M.settled()
+  own = {}
+  for _, w in ipairs(vim.api.nvim_tabpage_list_wins(0)) do
+    if bound(w) then
+      own[w] = pos(w)
     end
   end
 end

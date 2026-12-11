@@ -2144,7 +2144,7 @@ T['client view']['diff look: colorscheme with syntax leaves diff windows alone; 
   H.eq(child.lua_get(('vim.api.nvim_get_hl(%d, { name = "Normal" }).bg'):format(code)), 0xfafafa)
 end
 
-T['client view']['diffs: no gutter signs; sides in line (first change / your position)'] = function()
+T['client view']['diffs: no gutter signs; they open at the top, sides in line'] = function()
   local text = {}
   for n = 1, 60 do
     text[n] = 'm line ' .. n
@@ -2178,21 +2178,40 @@ T['client view']['diffs: no gutter signs; sides in line (first change / your pos
         vim.api.nvim_win_get_cursor(w)[1], vim.fn.line('w0', w), vim.wo[w].signcolumn }
     end, %s)]]):format(sides))
   end
-  -- both sides at the first change, scrolled in line, without a sign column
-  wait(([[(function()
-    local s = %s
-    return #s == 2 and vim.api.nvim_win_get_cursor(s[1])[1] == 40 and vim.api.nvim_win_get_cursor(s[2])[1] == 40
-  end)()]]):format(sides))
+  -- both sides at the top, without a sign column
+  local function at(line)
+    wait(([[(function()
+      local s = %s
+      return #s == 2 and vim.fs.basename(vim.api.nvim_buf_get_name(vim.api.nvim_win_get_buf(s[2]))) == 'm.txt'
+        and vim.b[vim.api.nvim_win_get_buf(s[1])].perforated_loaded == true
+        and vim.api.nvim_win_get_cursor(s[1])[1] == %d and vim.api.nvim_win_get_cursor(s[2])[1] == %d
+        and vim.fn.line('w0', s[1]) == vim.fn.line('w0', s[2])
+    end)()]]):format(sides, line, line))
+  end
+  at(1)
+  vim.uv.sleep(200)
+  at(1) -- (still, once drawn)
   local s = state()
-  H.eq({ s[1][2], s[2][2] }, { 40, 40 })
-  H.eq(s[1][3], s[2][3]) -- same top line
   H.eq({ s[1][4], s[2][4] }, { 'no', 'no' })
+  -- away and back: as it was left; refreshed: the top again
+  child.type_keys('<CR>')
+  child.type_keys('40G')
+  at(40)
+  child.type_keys('<Tab>')
+  wait([[vim.fs.basename(vim.api.nvim_buf_get_name(0)) ~= 'm.txt']])
+  H.eq(child.api.nvim_win_get_cursor(0)[1], 1)
+  child.type_keys('<S-Tab>')
+  at(40)
+  vim.uv.sleep(200)
+  at(40)
+  child.type_keys('<F5>')
+  at(1)
   child.type_keys('q')
   wait([[#vim.api.nvim_list_tabpages() == 1]])
   -- the user's file doesn't keep the hidden sign column
   child.cmd('edit ' .. root .. '/m.txt')
   H.eq(child.wo.signcolumn, 'yes')
-  -- :P4 diff keeps your place in your file; the revision lines up with it
+  -- :P4 diff starts at the top too; closing it goes back to your place in the file
   wait([[(require('perforated.buffer').get() or {}).status == 'opened']])
   child.api.nvim_win_set_cursor(0, { 55, 0 })
   -- The base not cached (a first diff on a slow server): it fills in after the diff opens.
@@ -2201,15 +2220,51 @@ T['client view']['diffs: no gutter signs; sides in line (first change / your pos
   if not H.wait(child, [[#vim.api.nvim_list_tabpages() == 2]], 15000) then
     error('no diff tab; messages: ' .. child.cmd_capture('messages'), 0)
   end
-  wait(([[(function()
-    local s = %s
-    return #s == 2 and vim.fn.line('w0', s[1]) == vim.fn.line('w0', s[2])
-      and vim.b[vim.api.nvim_win_get_buf(s[1])].perforated_loaded == true
-  end)()]]):format(sides))
+  at(1)
+  vim.uv.sleep(200)
+  at(1)
   s = state()
-  H.eq(s[2][2], 55) -- your file: still at line 55
-  H.eq(s[1][3], s[2][3])
   H.eq({ s[1][4], s[2][4] }, { 'no', 'no' })
+  -- <F5>: the file as it is on disk, from the top
+  child.type_keys('50G')
+  at(50)
+  text[2] = 'm changed elsewhere'
+  H.write(root .. '/m.txt', table.concat(text, '\n') .. '\n')
+  child.o.autoread = true
+  child.type_keys('<F5>')
+  at(1)
+  H.eq(child.api.nvim_buf_get_lines(0, 1, 2, false), { 'm changed elsewhere' })
+  child.type_keys('q')
+  wait([[#vim.api.nvim_list_tabpages() == 1]])
+  H.eq(child.api.nvim_win_get_cursor(0)[1], 55)
+end
+
+T['client view']['a single diff: <F5> follows the have revision; lines above line 1 show'] = function()
+  child.cmd('edit ' .. root .. '/c.txt') -- at #1, head is #2
+  wait([[(require('perforated.buffer').get() or {}).status == 'opened']])
+  child.api.nvim_buf_set_lines(0, 0, 0, false, { 'mine 1', 'mine 2' })
+  child.cmd('silent write')
+  child.cmd('P4 diff')
+  local LEFT = [[vim.api.nvim_buf_get_name(vim.api.nvim_win_get_buf(vim.fn.win_getid(1)))]]
+  wait('vim.wo.diff')
+  wait(LEFT .. [[ == 'perforated:////depot/c.txt#1']])
+  wait([[vim.b[vim.api.nvim_win_get_buf(vim.fn.win_getid(1))].perforated_loaded == true]])
+  -- the left side has no "mine" lines: two filler lines above its line 1, in view
+  wait([[vim.api.nvim_win_call(vim.fn.win_getid(1), vim.fn.winsaveview).topfill == 2]])
+  H.eq(child.fn.line('w0'), 1)
+  -- synced meanwhile: the new have revision
+  server:p4({ 'sync', root .. '/c.txt' }, { client = 'alice_ws', cwd = root })
+  child.cmd('P4 refresh')
+  wait([[require('perforated.buffer').get().rec.haveRev == '2']])
+  child.type_keys('<F5>')
+  wait(LEFT .. [[ == 'perforated:////depot/c.txt#2']])
+  wait([[vim.b[vim.api.nvim_win_get_buf(vim.fn.win_getid(1))].perforated_loaded == true]])
+  H.eq(child.lua_get([[vim.wo[vim.fn.win_getid(1)].diff and vim.wo.diff]]), true)
+  H.neq(child.lua_get([[vim.wo[vim.fn.win_getid(1)].winbar]]):find('#2 (have)', 1, true), nil)
+  H.eq(child.fn.line('.'), 1)
+  child.cmd('wincmd h')
+  child.type_keys('q') -- (its keys too)
+  wait([[#vim.api.nvim_list_tabpages() == 1]])
 end
 
 T['client view']['Ctrl+G / g/ open the lookup in every Perforce window'] = function()

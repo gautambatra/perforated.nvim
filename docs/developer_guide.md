@@ -1394,18 +1394,16 @@ because Neovim remembers window-local options per buffer and the user's file wou
 `change_keys(tab, buf)` maps `Ctrl+1` / `Ctrl+2` (`[c` / `]c`) in a diff side through
 `tab_key`, unless `keys.p4v = false`. `side_win(win)` hides a diff side's sign column (window-local; `clear_header` restores it
 with the winbar, before the window shows another buffer or closes). `align(ref, other,
-first_change)` lines up the two sides: scroll-bound windows only follow a window that
-scrolls, so a side shown at a remembered position, or filled later, would stay out of line
-until the cursor went there. If asked, it puts both cursors on the first change, found by
-diffing the two buffers with `diff/engine.lua` (`]c` depends on when Neovim last recomputed
-its diff: on 0.11 not yet, right after a revision was filled in; `]c` remains the fallback
-above 20000 lines). It runs `:syncbind` in `ref`; without a first change, `other`'s cursor
-goes the same distance below its top as `ref`'s. `pair` aligns
-on the user's place (copying the view of the window it was opened from, if that shows the same
-file) and the diff tab on each file's first change, both again on the next event-loop turn
-(diff folds settle on the first redraw), and `uri` again when a revision arrives (it was empty
-before, so every line looked changed: the window remembers it still wants its first change,
-`w:perforated_first_change`). `tab_key(tab, buf, lhs, fn)` maps keys that act only inside one diff tab, so `q` works in the
+place)` lines up the two sides: scroll-bound windows only follow a window that scrolls, so a
+side shown at a remembered position, or filled later, would stay out of line until the cursor
+went there. `place = 'top'` (how every diff opens, and `<F5>`) puts both at line 1, with the
+lines only the other side has above it in view; a table from `place(ref, other)` puts both back
+(the diff tab keeps one per file it has shown). It runs again on the next event-loop turn (diff
+folds settle on the first redraw) and from `uri` when a revision arrives. Until then that side is
+empty and so isn't scroll-bound: Neovim would drag the other side down to line up with it. `align`
+tells `ui/scrollsync.lua` where it left the windows (`settled`), so its own scrolling isn't taken
+for the mouse wheel's. `pair` refreshes on `<F5>`; `info.left` says what its left side is now.
+`tab_key(tab, buf, lhs, fn)` maps keys that act only inside one diff tab, so `q` works in the
 user's own file there and does its usual job everywhere else; `external` launches the user's `$P4DIFF` with their
 environment (a terminal tab for terminal tools, detached for GUI tools). Identical sides give
 a message instead (`same.lua`).

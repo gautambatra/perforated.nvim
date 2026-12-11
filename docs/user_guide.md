@@ -367,7 +367,9 @@ only scans when you expand it (`l`).
     leaves the panel. `<CR>` goes into the diff.
   - Like the other views, the panel has a footer with its keys, `?` for all of them and `.`
     for a menu.
-  - Each file opens at its first change, with both sides scrolled in line. It loads when you
+  - Each file opens at its top, with both sides scrolled in line; coming back to one finds it
+    as you left it. `<F5>` starts every file at the top again. `]c` goes to the first change
+    (long unchanged stretches are folded). A file loads when you
     select it, and the next one is fetched ahead of time.
   - `Ctrl+1` / `Ctrl+2` jump to the previous / next change, like `[c` / `]c`, in terminals that
     report Ctrl+digit.
@@ -389,6 +391,9 @@ only scans when you expand it (`l`).
 Neovim's diff mode (`]c`, `do`, `dp` all work).
 
 - It takes a revision: `#rev`, `#head`, `@CL`, `@=CL` (shelved) or `prev`.
+- It opens at the top of the file; closing it takes you back to your place.
+- `<F5>` in either side refreshes it: your file as it is on disk, a shelved or `#head` revision
+  read again, and the have revision if you've synced since. It starts at the top again.
 - Each side has a header naming the file and what it is: `#4 (have)`, `@=123 (shelved)`,
   `(workspace)`.
 - `q` in either side, or `:q`, closes the whole tab. (In your own file, `q` only does this
