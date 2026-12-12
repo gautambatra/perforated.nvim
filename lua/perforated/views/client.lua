@@ -513,6 +513,7 @@ local function merge_what(a, b)
     changes = changes,
     keep_markers = keep or nil,
     submitted = a.submitted or b.submitted or nil,
+    have = a.have or b.have or nil,
   }
 end
 M._merge_what = merge_what
@@ -575,14 +576,14 @@ end
 --- pending changelists and opened files always, changed markers of `files` only, shelves
 --- only with `changes`: `true` every changelist's, a list those changelists' (merged into the
 --- others' previous answer; an empty list none). The Sync CL and Recent submitted keep their
---- answers (Recent submitted is asked again with `submitted`). nil = everything;
+--- answers (Recent submitted is asked again with `submitted`, the Sync CL with `have`). nil = everything;
 --- `keep_have` (the poll's news that names nothing) = everything but the Sync CL; `fresh`
 --- (`<F5>`, `:P4 refresh`) = every changed marker asked anew, not from the workspace's cache.
 ---
 --- A query that fails keeps its section's previous answer (pending changelists and their
 --- files together), and the view's first line says why.
 ---@param view table
----@param what { files: string[]?, changes: boolean|string[]?, full: boolean?, keep_have: boolean?, submitted: boolean?, fresh: boolean? }?
+---@param what { files: string[]?, changes: boolean|string[]?, full: boolean?, keep_have: boolean?, submitted: boolean?, have: boolean?, fresh: boolean? }?
 function M.refresh(view, what)
   if not vim.api.nvim_buf_is_valid(view.buf) then
     return
@@ -598,7 +599,7 @@ function M.refresh(view, what)
   local prev = view.data or {}
   -- The first refresh fills every section.
   local full = what.full or not view.data
-  local with_have = not view.data or (what.full and not what.keep_have)
+  local with_have = not view.data or (what.full and not what.keep_have) or what.have
   -- Markers of some files only: needs the full set from before.
   local some = not full and type(prev.modified) == 'table' and what.files or nil
   -- A revert: the files' markers stay (reverted ones drop out with the opened list).
@@ -619,6 +620,7 @@ function M.refresh(view, what)
         + (shelves and 1 or 0)
         + (what.files and not keep_markers and 1 or 0)
         + (what.submitted and 1 or 0)
+        + (with_have and 1 or 0)
     local function set(k, v)
       data[k], got[k] = v, true
     end
@@ -2685,6 +2687,10 @@ function M.open(ws, opts)
           changes = d.changes,
           keep_markers = d.keep_markers,
           submitted = d.submitted,
+          -- A submitted changelist's new description: the Sync CL line too, if it is that one.
+          have = d.submitted and d.change ~= nil and view.data and view.data.have and tostring(
+            view.data.have.change
+          ) == tostring(d.change) or nil,
         }
       else
         what = d.source == 'poll' and POLLED or d.source == 'refresh' and FRESH or FULL

@@ -179,7 +179,7 @@ After an action it asks again only for what the action can change: checking out 
 a file re-reads your changelists, that file's state and its changed marker (a revert skips
 the marker: it can't change a file's content), not every opened file; unshelving, moving or
 resolving does the same for the files involved. The file's buffer, the statusline counts and
-any list of files to resolve take their state from that same answer. Editing a description re-reads only the changelists;
+any list of files to resolve take their state from that same answer. Editing a description re-reads only the changelists (a submitted one's: Recent submitted, and the Sync CL line if it is that changelist);
 shelving, deleting shelved files or deleting a changelist re-reads them and that one
 changelist's shelf. The Sync CL and Recent submitted are asked
 again after a submit or sync. News from the background check re-reads only what it found

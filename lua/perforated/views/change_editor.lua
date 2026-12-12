@@ -203,14 +203,21 @@ local function open_float(opts)
   return buf, win
 end
 
+--- A saved description: views showing the changelist show the new one (a submitted one is in
+--- the client view's Recent submitted, maybe its Sync CL).
 ---@param ws perforated.Workspace
 ---@param change string
-local function remember(ws, change, desc)
+---@param desc string
+---@param submitted boolean?
+local function remember(ws, change, desc, submitted)
   ws.clmemo[change] = vim.tbl_extend('force', ws.clmemo[change] or {}, { desc = desc })
   if ws.sticky_cl == change then
     ws.sticky_desc = desc
   end
-  require('perforated.core.events').emit('Changed', { ws = ws.key, change = change, changes = {} })
+  require('perforated.core.events').emit(
+    'Changed',
+    { ws = ws.key, change = change, changes = {}, submitted = submitted or nil }
+  )
 end
 
 --- Full spec in an acwrite buffer (jobs, type, files …); `:w` runs `change -i`.
@@ -240,7 +247,12 @@ function M.full(ws, change, opts)
           if ok then
             vim.bo[buf].modified = false
             notify(msg)
-            remember(ws, change, cls.spec_get_description(text))
+            remember(
+              ws,
+              change,
+              cls.spec_get_description(text),
+              (text:match('\nStatus:%s*(%S+)') or (opts.submitted and 'submitted')) == 'submitted'
+            )
             if opts.on_done then
               opts.on_done(true)
             end
@@ -305,7 +317,7 @@ function M.edit(ws, change, opts)
           if ok then
             saved(true)
             notify(('CL %s description saved'):format(change))
-            remember(ws, change, new_desc)
+            remember(ws, change, new_desc, submitted)
             done(true)
             return
           end
@@ -320,7 +332,7 @@ function M.edit(ws, change, opts)
                 if ok2 then
                   saved(true)
                   notify(('CL %s description saved (forced)'):format(change))
-                  remember(ws, change, new_desc)
+                  remember(ws, change, new_desc, submitted)
                   done(true)
                 else
                   notify('forced save failed: ' .. msg2, vim.log.levels.ERROR)

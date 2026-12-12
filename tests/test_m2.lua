@@ -1090,6 +1090,18 @@ T['client view']['i on a submitted CL updates it with -u'] = function()
   local out =
     server:p4({ '-ztag', 'describe', '-s', '1' }, { client = 'alice_ws', cwd = root }).stdout
   H.expect.no_equality(out:find('initial import v2', 1, true), nil)
+  -- The view shows it without <F5>: its row in Recent submitted, and the Sync CL line (CL 1).
+  local function shown()
+    local n = 0
+    for _, l in ipairs(lines()) do
+      if l:find('initial import v2', 1, true) then
+        n = n + 1
+      end
+    end
+    return n
+  end
+  H.wait(child, 'false', 1500)
+  H.eq(shown(), 2)
 end
 
 T['client view']['i is not offered on the default changelist'] = function()

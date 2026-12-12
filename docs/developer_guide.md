@@ -893,7 +893,8 @@ why keys, menus and help never disagree.
    changelist name their changelist; a description save and unshelve name none (the
    description comes from the pending list, and unshelving changes no shelf). Merged events
    list every changelist they name, `true` winning. The Sync CL and Recent submitted keep their answers;
-   `submitted = true` asks Recent submitted again. A `poll` event says what it found
+   `submitted = true` asks Recent submitted again (a submitted changelist's description save
+   sends it; when that changelist is the Sync CL, `have = true` asks the Sync CL too). A `poll` event says what it found
    changed (`poll_news.lua`, loaded with the first news): `files`, the files whose opened
    records differ (the view re-checks markers only of those still opened, `still_opened`:
    reverted or submitted ones drop out unasked), or `changes`, the changelists whose shelf
