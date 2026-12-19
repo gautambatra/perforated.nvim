@@ -547,6 +547,43 @@ T['client view']['the top bar stays put: scrolling, splits, other buffers in its
   H.eq(narrow.str:match('^Client alice_ws  User alice') ~= nil, true)
 end
 
+T['client view']['the key footer comes back after :only closes it'] = function()
+  open_view()
+  H.neq(footer_at('Pending'), nil)
+  local function footer_shown()
+    wait([[(function()
+      for _, w in ipairs(vim.api.nvim_list_wins()) do
+        local c = vim.api.nvim_win_get_config(w)
+        if c.relative == 'win' and c.focusable == false then return true end
+      end
+    end)()]])
+  end
+  -- :only in a split of the view: the footer's window closes (the view stays in this one)
+  child.cmd('split')
+  child.cmd('only')
+  footer_shown()
+  H.neq(footer_at('Pending'):find('W all my clients', 1, true), nil)
+  -- :only in the footer's own window closes floats too, the footer among them
+  child.cmd('split')
+  child.cmd('wincmd p')
+  child.cmd('only')
+  footer_shown()
+  H.neq(footer_at('Pending'):find('W all my clients', 1, true), nil)
+  child.cmd('vsplit')
+  H.neq(footer_at('b.txt'):find('d diff', 1, true), nil)
+  -- another buffer in the view's window: gone, and it stays gone
+  child.cmd('only')
+  child.cmd('enew')
+  vim.uv.sleep(100)
+  H.eq(
+    child.lua_get([[#vim.tbl_filter(function(w)
+    local c = vim.api.nvim_win_get_config(w)
+    return c.relative == 'win' and c.focusable == false
+  end, vim.api.nvim_list_wins())]]),
+    0
+  )
+end
+
 T['client view']['<F5> refreshes the view'] = function()
   open_view()
   H.eq(has_line('b.txt'), true)

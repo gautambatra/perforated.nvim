@@ -2785,6 +2785,24 @@ function M.open(ws, opts)
       end
     end,
   })
+  -- The footer's window closed while the view still shows in another (`:split`, then `:only`
+  -- or `:close` on the first): the footer moves there.
+  vim.api.nvim_create_autocmd('WinClosed', {
+    group = group,
+    callback = function(ev)
+      if tonumber(ev.match) ~= view.win then
+        return
+      end
+      vim.schedule(function()
+        local win = vim.api.nvim_buf_is_valid(buf) and view_win(view)
+        if win and win ~= view.win then
+          view.win = win
+          attach_footer(view, win)
+          M.update_footer(view)
+        end
+      end)
+    end,
+  })
   vim.api.nvim_create_autocmd('BufWinEnter', {
     group = group,
     buffer = buf,

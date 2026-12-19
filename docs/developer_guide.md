@@ -465,6 +465,7 @@ Every one of these cost at least one bug report. Read them once.
 | Version differences | `vim.text.diff` is new; 0.11 has `vim.diff`. `.txt` has no filetype in 0.11. Progress messages need `source` in 0.12. | `(vim.text and vim.text.diff) or vim.diff`; test on the whole version matrix. |
 | JSON `level` isn't severity | p4 `{data, level}` messages use `level` for something else (34 for "Diff chunks"). | Only `severity >= 3` is an error. |
 | Floats count as windows | `nvim_tabpage_list_wins` includes footer floats. | Filter by `relative == ''`, or count tabs instead. |
+| `:only` closes floats | `:only` / `<C-w>o` close every other window, floats included: a plugin's footer or overlay float is gone. | Watch `WinClosed` for the float and re-open it while its owner stays (`ui/footer.lua`). |
 | `getcharstr()` swallows pointer moves | With `'mousemoveevent'` on, the terminal reports movement, but a key loop never gets `<MouseMove>`; only `getmousepos()` changes. Headless Neovim produces no movement at all, so a test that fakes the key passes anyway. | Poll `getmousepos()` on a short timer while the loop runs (`ui/float.lua`); verify in a real terminal ([§13](#13-testing-a-plugin)). |
 | `{}` in a highlight namespace | `nvim_set_hl(ns, 'X', {})` doesn't undo a definition: it means "no colour", and the window shows plain text, not the global `X`. | Blank on purpose with it; for different settings, create a new namespace. |
 | Reading colours back | `nvim__inspect_cell` is internal: it gave different answers for the same cell across runs, and treesitter colours arrive asynchronously. | Replay the terminal output through an emulator (`pyte`) after a short wait ([§13](#13-testing-a-plugin)). |
@@ -1795,6 +1796,12 @@ moves (per-window statuslines are hidden with `laststatus=3`, so a float is used
 Only for normal windows: it sits at zindex 40, under any float (default 50), so a view shown
 in a float puts the same keys in the float's border footer instead (`base.finish`, and the
 client view's `attach_footer`, since one client view can move between float, tab and split).
+`:only` (and `<C-w>o`) closes floats too: the footer keeps its last content, and a `WinClosed`
+for its float that it didn't close itself (`close` forgets the float first) puts it back on the
+next turn while the view window stays; a wiped buffer is made again in `place`. `alive()` is
+the view window only (and not detached). When the footer's own window closes while the client
+view still shows in another (`:split`, then `:only` in the new one), the client view's
+`WinClosed` handler moves the footer there.
 
 #### `ui/stack.lua`
 Pop-ups over pop-ups. `register(win, { modal, group })` after a float sets its
