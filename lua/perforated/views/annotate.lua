@@ -161,7 +161,7 @@ function M.render(view)
   vim.api.nvim_buf_set_lines(view.buf, 0, -1, false, lines)
   vim.bo[view.buf].modifiable = false
   if vim.api.nvim_win_is_valid(view.win) then
-    vim.api.nvim_win_set_width(view.win, width)
+    require('perforated.ui.win').set_width(view.win, width)
     -- Line up with the source window. On the first render, restore where the source was
     -- when annotate opened: until now the column was empty, and cursorbind may have pulled
     -- the source's cursor to its line 1.
@@ -603,7 +603,7 @@ function M.open_buf(buf)
   local win = vim.api.nvim_get_current_win()
   vim.api.nvim_win_set_buf(win, abuf)
   pcall(vim.api.nvim_buf_set_name, abuf, 'perforated://annotate/' .. spec)
-  vim.api.nvim_win_set_width(win, require('perforated.config').get().annotate.width)
+  require('perforated.ui.win').set_width(win, require('perforated.config').get().annotate.width)
   local wo = vim.wo[win][0] -- window-local (:setlocal), never the global default
   wo.number, wo.relativenumber, wo.signcolumn, wo.foldcolumn = false, false, 'no', '0'
   wo.wrap, wo.winfixwidth, wo.cursorline, wo.list, wo.spell = false, true, true, false, false

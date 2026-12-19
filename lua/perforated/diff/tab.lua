@@ -438,7 +438,7 @@ open_tab = function(ws, title, entries, listed, focus, reload, snapshot)
   for _, b in ipairs({ placeholder_l, placeholder_r }) do
     vim.bo[b].bufhidden = 'wipe'
   end
-  vim.api.nvim_win_set_width(panel, math.min(50, math.floor(vim.o.columns * 0.3)))
+  require('perforated.ui.win').set_width(panel, math.min(50, math.floor(vim.o.columns * 0.3)))
   vim.wo[panel][0].winfixwidth = true
   vim.wo[panel][0].number = false
   vim.wo[panel][0].relativenumber = false

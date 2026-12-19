@@ -95,7 +95,7 @@ function M.open()
     vim.cmd('botright split')
     win = vim.api.nvim_get_current_win()
     vim.api.nvim_win_set_buf(win, buf)
-    vim.api.nvim_win_set_height(win, math.min(15, math.max(5, #lines)))
+    require('perforated.ui.win').set_height(win, math.min(15, math.max(5, #lines)))
     vim.keymap.set('n', 'q', '<cmd>close<cr>', { buffer = buf, nowait = true })
     vim.keymap.set('n', 'gr', M.open, { buffer = buf, nowait = true })
   end

@@ -173,7 +173,8 @@ local function server(dispatchers)
         serverInfo = { name = NAME },
       })
     elseif method == 'textDocument/codeAction' then
-      local buf = vim.uri_to_bufnr(params.textDocument.uri)
+      local to_buf = vim.uri and vim.uri.to_buf or vim.uri_to_bufnr -- renamed in 0.13
+      local buf = to_buf(params.textDocument.uri)
       callback(nil, M.actions(buf, params.range.start.line + 1))
     elseif method == 'workspace/executeCommand' then
       execute(params.command, params.arguments)

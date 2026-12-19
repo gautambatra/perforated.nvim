@@ -30,12 +30,12 @@ jobs:
       fail-fast: false
       matrix:
         os: [ubuntu-latest, macos-latest]
-        nvim: [v0.11.3, v0.12.6, nightly]
+        nvim: [v0.11.3, v0.12.7, v0.13.0, nightly]
         case: [default]
         include:
           # macOS-like server on Linux: case-insensitive p4d + mixed-case paths.
           - os: ubuntu-latest
-            nvim: v0.12.6
+            nvim: v0.13.0
             case: insensitive
     name: test (${{ matrix.os }}, ${{ matrix.nvim }}${{ matrix.case == 'insensitive' && ', case-insensitive' || '' }})
     runs-on: ${{ matrix.os }}

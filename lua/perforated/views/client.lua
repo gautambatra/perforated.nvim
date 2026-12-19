@@ -2520,7 +2520,7 @@ local function show(buf, kind)
     return win
   elseif kind == 'split' then
     vim.cmd('topleft vsplit')
-    vim.api.nvim_win_set_width(0, math.max(60, math.floor(vim.o.columns * 0.35)))
+    require('perforated.ui.win').set_width(0, math.max(60, math.floor(vim.o.columns * 0.35)))
   else
     vim.cmd('tabnew')
     local scratch = vim.api.nvim_get_current_buf()

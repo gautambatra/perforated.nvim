@@ -1002,7 +1002,8 @@ PERFORATED_DEBUG=1 nvim          # for one session (or PERFORATED_DEBUG=trace)
 opts = { debug = { enabled = true } }  -- always
 ```
 
-The file is `stdpath('log')/perforated.log`, typically `~/.local/state/nvim/perforated.log`.
+The file is `stdpath('log')/perforated.log`: typically `~/.local/state/nvim/perforated.log`, or
+`~/.local/state/nvim/logs/perforated.log` from Neovim 0.13 on.
 It records why each file was or wasn't treated as a Perforce file; every p4 command with its
 directory, timing, result and errors; connection and login changes; buffer status changes and
 check-out prompts; and the background checks. Each line carries the Neovim process ID, so

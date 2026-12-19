@@ -458,10 +458,11 @@ Every one of these cost at least one bug report. Read them once.
 | Tab handles vs numbers | `win_getid(winnr, tabnr)` wants a tab *number*; `nvim_win_get_tabpage` returns a *handle*. They often coincide — until they don't. | Get window ids directly (`nvim_open_win` with `split`). |
 | `getcharstr()` blocks RPC | A menu waiting for a key blocks the child Neovim; tests calling `child.lua_get` hang. | In tests, `sleep` then `type_keys`; don't poll the child while it waits for input. |
 | `OptionSet` doesn't fire at startup | Option watchers miss the initial values. | Read the initial state explicitly. |
-| Removed events | `BufModifiedSet` was removed in Neovim 0.13 (nightly). | Feature-detect: `vim.fn.exists('##BufModifiedSet')`, fall back to `OptionSet` on `modified`. |
+| Removed events | `BufModifiedSet` was removed in Neovim 0.13. | Feature-detect: `vim.fn.exists('##BufModifiedSet')`, fall back to `OptionSet` on `modified`. |
 | Write-permission check order | Neovim's `E505` (file is read-only) check runs *before* `BufWritePre`, so a plugin can't make the file writable in time. | Make the file writable optimistically when the edit starts (`checkout.lua`). |
 | `unpack()` mid-table | `{ a, unpack(t), b }` only includes the *first* value of `t`. | Build lists with `vim.list_extend`. |
 | Shadowing builtins | A parameter named `pairs` broke `pairs()` in the same function. | Don't name things after builtins; selene doesn't catch all of these. |
+| Deprecated APIs | 0.13 deprecates `nvim_win_set_height`/`_width` (for `nvim_win_resize`) and `vim.uri_to_bufnr` (for `vim.uri.to_buf`). They still work without a warning, but a later release drops them. | Use the new call where it exists and fall back to the old one: `ui/win.lua`, `lsp.lua`. |
 | Version differences | `vim.text.diff` is new; 0.11 has `vim.diff`. `.txt` has no filetype in 0.11. Progress messages need `source` in 0.12. | `(vim.text and vim.text.diff) or vim.diff`; test on the whole version matrix. |
 | JSON `level` isn't severity | p4 `{data, level}` messages use `level` for something else (34 for "Diff chunks"). | Only `severity >= 3` is an error. |
 | Floats count as windows | `nvim_tabpage_list_wins` includes footer floats. | Filter by `relative == ''`, or count tabs instead. |
@@ -582,6 +583,7 @@ lua/perforated/
     icons.lua                file icons (mini.icons/devicons) and status glyphs
     bufname.lua              perforated://<what> names for scratch buffers
     progress.lua             progress messages (0.12) + final notification
+    win.lua                  window sizing across versions (nvim_win_resize on 0.13+)
   picker/
     init.lua                 picker abstraction over telescope/fzf-lua/snacks/mini/select
     sources.lua              :P4 pick sources
@@ -606,7 +608,7 @@ scripts/demo-workspace.sh    demo workspace for screenshots (§26.1; history, nv
 tests/                       mini.test suites, helpers, fake p4 / merge tool
 bench/run.lua                performance budgets
 Makefile                     deps, test, bench, lint, fmt, doc, dev-workspace
-.github/workflows/ci.yml     lint + test + bench on Linux/macOS × 0.11/0.12/nightly
+.github/workflows/ci.yml     lint + test + bench on Linux/macOS × 0.11/0.12/0.13/nightly
 .github/workflows/luarocks.yml  publish each v* tag to luarocks.org
 ```
 
@@ -2380,7 +2382,7 @@ mixed-case path. CI runs this leg on Linux.
   call is recorded in `_G.menus` (title, header, keys) and answered with its first choice, so
   a test can check what a pop-up said (resolve's and sync's results) without blocking.
 - **Windows vs tabs**: footers and other floats count as windows; count tabs or filter.
-- **Neovim versions**: behaviour differs across 0.11/0.12/nightly (filetypes, events); make
+- **Neovim versions**: behaviour differs across 0.11/0.12/0.13/nightly (filetypes, events); make
   assertions version-agnostic (e.g. compare with `vim.filetype.match` in the child).
 
 ### 23.6 The memory soak test
@@ -2562,7 +2564,7 @@ autoplay.
 `.github/workflows/ci.yml` runs on every push to `main` and on pull requests:
 
 - **lint** — stylua `--check` and selene.
-- **test** — Ubuntu and macOS × Neovim 0.11.3, 0.12.6 and nightly, plus a Linux leg with a
+- **test** — Ubuntu and macOS × Neovim 0.11.3, 0.12.7, 0.13.0 and nightly, plus a Linux leg with a
   case-insensitive server and a mixed-case temp path. Each leg runs `make deps` (cached),
   `make test`, then `make bench`. The nightly legs can fail without failing the run, so an
   upstream break shows as a warning.

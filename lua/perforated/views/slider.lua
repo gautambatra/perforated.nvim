@@ -232,7 +232,7 @@ function M.attach(view, on_click)
   wo.number, wo.relativenumber, wo.signcolumn, wo.foldcolumn = false, false, 'no', '0'
   wo.cursorline, wo.wrap, wo.winfixheight, wo.list = false, false, true, false
   wo.statusline = ' '
-  vim.api.nvim_win_set_height(win, 3)
+  require('perforated.ui.win').set_height(win, 3)
   local self = setmetatable({ view = view, win = win, buf = buf }, Slider)
   -- Clicks jump; otherwise focus goes straight back to the time-lapse window.
   vim.keymap.set('n', '<LeftMouse>', function()

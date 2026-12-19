@@ -23,7 +23,7 @@ function M.open(history)
   vim.api.nvim_buf_set_lines(buf, 0, -1, false, lines)
   vim.bo[buf].modifiable = false
   vim.bo[buf].filetype = 'perforated-messages'
-  vim.api.nvim_win_set_height(0, math.min(15, #lines))
+  require('perforated.ui.win').set_height(0, math.min(15, #lines))
   vim.keymap.set('n', 'q', '<cmd>close<cr>', { buffer = buf, nowait = true })
 end
 
