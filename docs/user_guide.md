@@ -405,6 +405,9 @@ Neovim's diff mode (`]c`, `do`, `dp` all work).
 - The mouse wheel over either side scrolls both, whichever window has focus.
 - While a depot revision is on its way, "Loading //depot/… …" shows in the middle of its side
   (wherever a revision loads: a diff tab, a changelist's diff, a revision opened on its own).
+  The other side shows as it is, without diff colours, until the revision arrives; then both
+  switch to the diff together. A revision fetched already (the diff tab fetches the next files
+  ahead) shows at once.
 
 ### Identical, new and deleted files
 

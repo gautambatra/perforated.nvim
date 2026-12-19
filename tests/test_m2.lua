@@ -2296,6 +2296,97 @@ T['client view']['a single diff: <F5> follows the have revision; lines above lin
   wait([[#vim.api.nvim_list_tabpages() == 1]])
 end
 
+T['client view']['diffs: no side is diffed while its revision is still loading'] = function()
+  -- Every time diff mode comes on: is a side of the tab still empty, waiting for p4? (Neovim
+  -- would draw the other side all added: a flash, or a screenful on a slow server.)
+  child.lua([[
+    _G.bad = {}
+    vim.api.nvim_create_autocmd('OptionSet', { pattern = 'diff', callback = function()
+      for _, w in ipairs(vim.api.nvim_tabpage_list_wins(0)) do
+        local b = vim.api.nvim_win_get_buf(w)
+        if vim.wo[w].diff and vim.b[b].perforated_loaded == false then
+          table.insert(_G.bad, vim.api.nvim_buf_get_name(b))
+        end
+      end
+    end })
+    require('perforated.core.cache').content():clear()
+  ]])
+  -- A slow server: each revision arrives a second after it was asked for.
+  local wrapper = server.dir .. '/wrap-p4'
+  H.write(
+    wrapper,
+    ('#!/bin/sh\ncase "$*" in *" print "*) sleep 1;; esac\nexec %s "$@"\n'):format(P.p4)
+  )
+  vim.uv.fs_chmod(wrapper, tonumber('755', 8))
+  child.lua(
+    [[vim.g.perforated = vim.tbl_deep_extend('force', vim.g.perforated,
+      { p4 = ..., diff = { prefetch = { files = 0 } } }) -- (each file printed when it shows)
+    require('perforated.config').reload(); require('perforated.core.env').reset()]],
+    { wrapper }
+  )
+  local both =
+    [[#vim.tbl_filter(function(w) return vim.wo[w].diff end, vim.api.nvim_tabpage_list_wins(0)) == 2]]
+  -- A diff tab: the next file, its revision still on its way: both sides show as they are, and
+  -- the diff comes on when it has arrived.
+  for _, f in ipairs({ 'b.txt', 'c.txt' }) do -- (checked out, unchanged until now)
+    H.write(root .. '/' .. f, table.concat(vim.fn.readfile(root .. '/' .. f), '\n') .. '\nmine\n')
+  end
+  child.cmd('P4 diff -a')
+  wait([[#vim.api.nvim_list_tabpages() == 2]])
+  wait(both)
+  goto_line('b.txt') -- (in the file panel)
+  wait([[(function()
+    for _, w in ipairs(vim.api.nvim_tabpage_list_wins(0)) do
+      if vim.b[vim.api.nvim_win_get_buf(w)].perforated_loaded == false then return true end
+    end
+  end)()]])
+  H.eq(child.lua_get(both), false) -- (not yet)
+  wait(both)
+  wait([[vim.b[vim.api.nvim_win_get_buf(vim.fn.win_getid(2))].perforated_loaded ~= false
+    and vim.b[vim.api.nvim_win_get_buf(vim.fn.win_getid(3))].perforated_loaded ~= false]])
+  goto_line('c.txt')
+  wait(both)
+  wait(
+    [[vim.fs.basename(vim.api.nvim_buf_get_name(vim.api.nvim_win_get_buf(vim.fn.win_getid(3)))) == 'c.txt']]
+  )
+  H.eq(child.lua_get('_G.bad'), {})
+  child.type_keys('q')
+  wait([[#vim.api.nvim_list_tabpages() == 1]])
+  -- A single diff (it prints the base before it opens): a revision known already is filled
+  -- at once, in the same call, so no frame shows it empty.
+  child.cmd('edit ' .. root .. '/c.txt')
+  wait([[(require('perforated.buffer').get() or {}).status == 'opened']])
+  child.api.nvim_buf_set_lines(0, 0, 0, false, { 'mine' })
+  child.cmd('silent write')
+  child.cmd('P4 diff')
+  wait([[#vim.api.nvim_list_tabpages() == 2]])
+  wait(both)
+  wait([[vim.wo.winbar:find('change', 1, true) ~= nil]]) -- and counted
+  H.eq(child.lua_get('_G.bad'), {})
+  child.type_keys('q')
+  wait([[#vim.api.nvim_list_tabpages() == 1]])
+  local spec = child.lua_get([[(function()
+    for _, b in ipairs(vim.api.nvim_list_bufs()) do
+      local n = vim.api.nvim_buf_get_name(b)
+      if n:find('^perforated:////depot/c%.txt#%d+$') then
+        vim.api.nvim_buf_delete(b, { force = true })
+        return n:sub(#'perforated://' + 1)
+      end
+    end
+  end)()]])
+  H.neq(spec, vim.NIL)
+  H.eq(
+    child.lua_get(
+      [[(function(spec)
+        local b = require('perforated.uri').buffer(require('perforated.core.workspace').current(), spec)
+        return { vim.b[b].perforated_loaded, #vim.api.nvim_buf_get_lines(b, 0, -1, false) > 0 }
+      end)(...)]],
+      { spec }
+    ),
+    { true, true }
+  )
+end
+
 T['client view']['Ctrl+G / g/ open the lookup in every Perforce window'] = function()
   child.lua(
     [[_G.lookups = 0

@@ -503,6 +503,52 @@ function M.diffthis(wins)
   end
 end
 
+--- Diff mode on in the windows (`diffthis`), once none shows a revision still on its way. A
+--- diff with an empty side draws the other one all added (green, unfolded) until the text
+--- arrives: a flash on a fast server, a screenful of it on a slow one. Meanwhile both sides show
+--- as they are (the loading one with its "Loading …" note). `after` runs when the diff comes on
+--- later, unless the windows show other buffers by then (or are in diff mode already).
+---@param wins integer[]
+---@param after fun()?
+---@return boolean now  diff mode is on now
+function M.diff_when_loaded(wins, after)
+  local bufs, loading = {}, {}
+  for _, w in ipairs(wins) do
+    local b = vim.api.nvim_win_get_buf(w)
+    bufs[w] = b
+    if vim.b[b].perforated_loaded == false and not vim.tbl_contains(loading, b) then
+      loading[#loading + 1] = b
+    end
+  end
+  if #loading == 0 then
+    M.diffthis(wins)
+    return true
+  end
+  local left = #loading
+  for _, b in ipairs(loading) do
+    require('perforated.uri').when_loaded(b, function()
+      left = left - 1
+      if left > 0 then
+        return
+      end
+      for _, w in ipairs(wins) do
+        if
+          not vim.api.nvim_win_is_valid(w)
+          or vim.api.nvim_win_get_buf(w) ~= bufs[w]
+          or vim.wo[w].diff
+        then
+          return -- shows something else now, or closed
+        end
+      end
+      M.diffthis(wins)
+      if after then
+        after()
+      end
+    end)
+  end
+  return false
+end
+
 --- Side-by-side diff of any two sides in a new tab (left: old, right: new), each with a
 --- header (winbar). `q` in either side, or closing either window or the tab, closes it. Fires
 --- `User PerforatedDiffOpen` / `User PerforatedDiffClose` with the tab, windows and buffers.
@@ -530,7 +576,16 @@ function M.pair(ws, left, right, info)
   if placeholder ~= lbuf and vim.api.nvim_buf_is_valid(placeholder) then
     pcall(vim.api.nvim_buf_delete, placeholder, { force = true })
   end
-  M.diffthis({ lwin, rwin })
+  -- (Diff mode waits for a revision still loading: see `diff_when_loaded`.)
+  local function settle()
+    -- :diffthis fires OptionSet: a user hook may have reset the windows' colours.
+    require('perforated.diff.look').apply({ [lwin] = 'code', [rwin] = 'code' }, { rebuild = false })
+    M.align(rwin, lwin)
+    vim.schedule(function()
+      M.align(rwin, lwin)
+    end)
+  end
+  M.diff_when_loaded({ lwin, rwin }, settle)
   require('perforated.diff.look').apply({ [lwin] = 'code', [rwin] = 'code' })
   -- At the top of the file; in line again once the diff has been drawn (diff folds settle on
   -- the first redraw and can scroll a window).
@@ -602,7 +657,7 @@ function M.pair(ws, left, right, info)
       M.clear_header(lwin)
       vim.api.nvim_win_set_buf(lwin, lbuf)
       M.tab_keys_drop(tab, { from[1] })
-      M.diffthis({ lwin, rwin })
+      M.diff_when_loaded({ lwin, rwin }, settle)
       require('perforated.diff.look').apply({ [lwin] = 'code', [rwin] = 'code' })
       M.header(lwin, ws, left, true)
       M.side_win(lwin)

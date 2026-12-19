@@ -1190,7 +1190,8 @@ records by key plus "missing" reasons (not in view / no such file) per path.
 escaped with `escape` (`@ # % *` → `%40 %23 %25 %2A`; `add` takes names literally, with `-f`
 when they contain wildcards). A `#rev`/`@CL` suffix is cut only from depot paths, or from a
 local name that isn't an existing file, so `icon@2x.png` keeps its name. `base_spec(rec)` decides the diff base (`#have`,
-or the moved-from file). `print(ws, spec)` returns lines, cached when immutable (other specs from `opts.snapshot`, a
+or the moved-from file). `cached(ws, spec, snapshot)` gives a revision's lines when they are known
+already, without p4. `print(ws, spec)` returns lines, cached when immutable (other specs from `opts.snapshot`, a
 `snapshot()`, once printed into it);
 `print_batch(ws, specs, opts)` prints several specs in one call and keeps each answer as
 `print` would (every cache entry is sized as its bytes plus 40 per line, the Lua strings) (content cache, or `opts.snapshot`),
@@ -1365,7 +1366,8 @@ failed annotate is kept in `failed` (workspace key + spec → time) and not aske
 #### `uri.lua`
 `perforated://<depot spec>` buffers. `buffer(ws, spec)` creates or reuses the buffer and
 loads it directly (not relying on `BufReadCmd`, which doesn't fire inside other
-autocommands); `read(buf)` fills it asynchronously via `p4.print`, sets the filetype from the
+autocommands); `read(buf)` fills it via `p4.print`, at once when `p4.cached` knows the text already (cached,
+or in the snapshot: no frame draws it empty), else asynchronously, sets the filetype from the
 depot path, keeps the buffer read-only (with `readonly` off while writing, to avoid W10) and
 refreshes diff mode in windows showing it, lining the sides up again (`diff.view.align`, once more on the next tick: the new content's filler lines settle on the first redraw; skipped when a window has closed by then).
 While a read runs the buffer is empty (nothing of it is diffed) and a "Loading <spec> …" float
@@ -1391,7 +1393,12 @@ into `{ type, a_start, a_count, b_start, b_count }`, `summary` (added/changed/re
 `prev`; `pair(ws, left, right)` opens a native side-by-side diff in a tab (`q` or `:q` in either
 side closes the whole tab; fires `User PerforatedDiffOpen/Close`). Every diff window gets a
 winbar header from `side_label` (a side's optional `label`, else derived: `@=N (shelved)`,
-`(workspace)`), set through `diff/count.lua`, which adds the change count; `clear_header` drops
+`(workspace)`), set through `diff/count.lua`, which adds the change count. `diff_when_loaded(wins,
+after)` turns diff mode on (`diffthis`) once no window shows a revision still loading (`pair`,
+its `<F5>`, the diff tab's file switch): a diff with an empty side draws the other one all added,
+unfolded, until the text arrives (a flash; a screenful on a slow server). Meanwhile both sides
+show as they are; `after` (colours again, `align`) runs when it comes on, unless the windows show
+other buffers by then; `clear_header` drops
 it (and stops the count) before the window shows another buffer or closes, because Neovim
 remembers window-local options per buffer and the user's file would keep it.
 `change_keys(tab, buf)` maps `Ctrl+1` / `Ctrl+2` (`[c` / `]c`) in a diff side through

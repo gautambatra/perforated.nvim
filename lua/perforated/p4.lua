@@ -222,6 +222,19 @@ local function keep(ws, spec, lines, bytes, snap)
 end
 M._keep = keep
 
+--- A revision's content when it is known already (cached, or in the snapshot), without asking
+--- p4: who shows it can show it at once.
+---@param ws perforated.Workspace
+---@param spec string
+---@param snapshot perforated.Snapshot?
+---@return string[]?
+function M.cached(ws, spec, snapshot)
+  local immutable = spec:match('#%d+$') ~= nil
+  local hit = immutable
+    and require('perforated.core.cache').content():get(ws:server_key() .. '|' .. spec)
+  return hit or (snapshot and snapshot.lines[spec]) or nil
+end
+
 --- Content for a revision spec, as lines. Numeric revisions are immutable and cached; others
 --- come from `opts.snapshot` once it has them. A spec a `print_batch` is printing waits for it.
 ---@param ws perforated.Workspace
@@ -229,11 +242,9 @@ M._keep = keep
 ---@param opts (perforated.RunOpts|{ snapshot: perforated.Snapshot? })?
 ---@param cb fun(lines: string[]?, err: string?)
 function M.print(ws, spec, opts, cb)
-  local cache = require('perforated.core.cache').content()
-  local immutable = spec:match('#%d+$') ~= nil
   local ckey = ws:server_key() .. '|' .. spec
   local snap = opts and opts.snapshot
-  local hit = immutable and cache:get(ckey) or (snap and snap.lines[spec])
+  local hit = M.cached(ws, spec, snap)
   if hit then
     return vim.schedule(function()
       cb(hit)

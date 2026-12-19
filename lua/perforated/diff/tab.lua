@@ -572,7 +572,22 @@ open_tab = function(ws, title, entries, listed, focus, reload, snapshot)
         end
       end
     end
-    dv.diffthis({ lwin, rwin })
+    -- Diff mode once neither side is still loading (else: the other side all green until it
+    -- is, see `diff_when_loaded`); then in line again, with the colours (OptionSet hooks).
+    dv.diff_when_loaded({ lwin, rwin }, function()
+      if state.current == i then
+        require('perforated.diff.look').apply(
+          { [lwin] = 'code', [rwin] = 'code' },
+          { rebuild = false }
+        )
+        dv.align(rwin, lwin)
+        vim.schedule(function()
+          if state.current == i then
+            dv.align(rwin, lwin)
+          end
+        end)
+      end
+    end)
     -- Each file opens at the top, or where it was left; both sides in line — again once drawn
     -- (diff folds settle on the first redraw and can scroll a window).
     dv.align(rwin, lwin, places[e] or 'top')

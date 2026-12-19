@@ -12,6 +12,7 @@ local M = {}
 M.PREFIX = 'perforated://'
 
 local waiting = {} ---@type table<integer, fun()[]>  buffer → callbacks for when it's filled
+local fill -- (below: fills a revision buffer)
 local notes = {} ---@type table<integer, table<integer, integer>>  loading buffer → win → its note
 local note_group ---@type integer?
 local first_snapshot = {} ---@type table<integer, perforated.Snapshot>  buffer → its first read's
@@ -223,8 +224,66 @@ function M.read(buf, opts)
   if ft then
     vim.bo[buf].filetype = ft
   end
+  -- Known already (prefetched, cached): filled now, before anything draws it empty. A diff
+  -- drawn with an empty side shows the other one all added for a moment: a flash.
+  local known = require('perforated.p4').cached(ws, spec, snapshot)
+  if known then
+    return fill(buf, known, nil, spec, snapshot)
+  end
   start_notes(buf)
   M._fetch(buf, spec, gen, snapshot)
+end
+
+--- Fill a revision buffer with its content (or the failure), and bring the diffs it is in up
+--- to date.
+---@param buf integer
+---@param lines string[]?
+---@param err string?
+---@param spec string
+---@param snapshot perforated.Snapshot?
+function fill(buf, lines, err, spec, snapshot)
+  -- 'readonly' off while filling it: changing a readonly buffer warns (W10).
+  vim.bo[buf].readonly = false
+  vim.bo[buf].modifiable = true
+  vim.api.nvim_buf_set_lines(
+    buf,
+    0,
+    -1,
+    false,
+    lines or { ('[perforated] could not load %s: %s'):format(spec, tostring(err)) }
+  )
+  vim.bo[buf].modifiable = false
+  vim.bo[buf].readonly = true
+  vim.bo[buf].modified = false
+  vim.b[buf].perforated_loaded = true
+  place_notes(buf) -- the "Loading …" notes go
+  -- (a failed read isn't in the snapshot: the next show asks again)
+  vim.b[buf].perforated_snapshot = lines and snapshot and snapshot.id or nil
+  for _, win in ipairs(vim.fn.win_findbuf(buf)) do
+    if vim.wo[win].diff then
+      vim.api.nvim_win_call(win, function()
+        vim.cmd('diffupdate')
+      end)
+      -- It was empty when the diff opened: line it up with the other side now.
+      for _, other in ipairs(vim.api.nvim_tabpage_list_wins(vim.api.nvim_win_get_tabpage(win))) do
+        if other ~= win and vim.wo[other].diff then
+          local dv = require('perforated.diff.view')
+          dv.align(other, win)
+          -- Again once drawn: the new content's diff (filler lines, folds) settles on the
+          -- first redraw and can leave the sides out of line.
+          vim.schedule(function()
+            dv.align(other, win) -- (does nothing if one has closed meanwhile)
+          end)
+          break
+        end
+      end
+    end
+  end
+  local fns = waiting[buf] or {}
+  waiting[buf] = nil
+  for _, fn in ipairs(fns) do
+    fn()
+  end
 end
 
 ---@param buf integer
@@ -247,48 +306,7 @@ function M._fetch(buf, spec, gen, snapshot)
       lines and (#lines .. ' lines') or ('failed: ' .. tostring(err)),
       (vim.uv.hrtime() - t0) / 1e6
     )
-    -- 'readonly' off while filling it: changing a readonly buffer warns (W10).
-    vim.bo[buf].readonly = false
-    vim.bo[buf].modifiable = true
-    vim.api.nvim_buf_set_lines(
-      buf,
-      0,
-      -1,
-      false,
-      lines or { ('[perforated] could not load %s: %s'):format(spec, tostring(err)) }
-    )
-    vim.bo[buf].modifiable = false
-    vim.bo[buf].readonly = true
-    vim.bo[buf].modified = false
-    vim.b[buf].perforated_loaded = true
-    place_notes(buf) -- the "Loading …" notes go
-    -- (a failed read isn't in the snapshot: the next show asks again)
-    vim.b[buf].perforated_snapshot = lines and snapshot and snapshot.id or nil
-    for _, win in ipairs(vim.fn.win_findbuf(buf)) do
-      if vim.wo[win].diff then
-        vim.api.nvim_win_call(win, function()
-          vim.cmd('diffupdate')
-        end)
-        -- It was empty when the diff opened: line it up with the other side now.
-        for _, other in ipairs(vim.api.nvim_tabpage_list_wins(vim.api.nvim_win_get_tabpage(win))) do
-          if other ~= win and vim.wo[other].diff then
-            local dv = require('perforated.diff.view')
-            dv.align(other, win)
-            -- Again once drawn: the new content's diff (filler lines, folds) settles on the
-            -- first redraw and can leave the sides out of line.
-            vim.schedule(function()
-              dv.align(other, win) -- (does nothing if one has closed meanwhile)
-            end)
-            break
-          end
-        end
-      end
-    end
-    local fns = waiting[buf] or {}
-    waiting[buf] = nil
-    for _, fn in ipairs(fns) do
-      fn()
-    end
+    fill(buf, lines, err, spec, snapshot)
   end)
 end
 
