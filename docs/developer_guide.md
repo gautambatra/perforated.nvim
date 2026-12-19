@@ -1597,7 +1597,12 @@ splits before the wanted reason, then after the revision, then at the last ` - `
 #### `resolve.lua`
 `run(ws, paths)`: `resolve -am` (p4 takes clean merges), then `resolve -n -o` to find the
 remaining conflicts; for each content conflict, base and theirs are printed to temp files and
-the merge tool (`merge.tool` or `$P4MERGE`) runs as `tool base theirs yours merged`; exit 0
+the merge tool (`merge.tool` or `$P4MERGE`) runs as `tool base theirs yours merged`. The temp
+files sit under a folder naming the role and revision, then the depot path (`_merge_path`:
+`<tmp>/theirs #7/server/main/src/file.cpp`; tools show paths). For p4merge (`tools.exe`: the
+program after `NAME=value` words and `env`) `_titles` puts `-nb -nl -nr -nm` titles first:
+depot paths and revisions, "source"/"target" when theirs is another file (an integrate); the
+target's depot path and have revision come from one `fstat`, fetched with the two prints. Exit 0
 with a changed result → `resolve -af` (accepted as an edited merge, "edit from", like p4's
 `ae`), then the result is written over the file (through the buffer when loaded), made
 writable first: p4 leaves an integrated file read-only. Not `-ay` after writing: that

@@ -1,10 +1,14 @@
 #!/bin/sh
-# Fake merge tool for tests: `fake-merge base theirs yours merged`.
+# Fake merge tool for tests: `fake-merge [-nX title]... base theirs yours merged`.
 # Writes $FAKE_MERGE_RESULT (if set) over the merged file, records its arguments in
 # $FAKE_MERGE_LOG, prints $FAKE_MERGE_STDERR (if set; \n escapes) to stderr, and exits with
 # $FAKE_MERGE_EXIT (default 0).
 [ -n "$FAKE_MERGE_STDERR" ] && printf '%b\n' "$FAKE_MERGE_STDERR" >&2
 [ -n "$FAKE_MERGE_LOG" ] && printf '%s\n' "$@" > "$FAKE_MERGE_LOG"
+# p4merge's pane titles come first (`-nb name -nl name …`): skip them.
+while [ $# -gt 4 ]; do
+  case "$1" in -n?) shift 2 ;; *) break ;; esac
+done
 [ -n "$FAKE_MERGE_RESULT" ] && cp "$FAKE_MERGE_RESULT" "$4"
 # $FAKE_MERGE_SIGNAL: die by that signal instead (e.g. ABRT, like Qt without a display).
 [ -n "$FAKE_MERGE_SIGNAL" ] && kill -s "$FAKE_MERGE_SIGNAL" $$

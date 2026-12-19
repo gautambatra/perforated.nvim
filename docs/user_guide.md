@@ -688,7 +688,13 @@ cancel it, so check the changelist.
 
 1. `p4 resolve -am` takes every clean merge.
 2. Each remaining conflict opens your merge tool (`$P4MERGE`, or `merge.tool`) as
-   `tool base theirs yours merged`. Neovim stays usable while it runs.
+   `tool base theirs yours merged`. Neovim stays usable while it runs. *Theirs* is the change
+   coming in (in an integrate, the source's revision), *yours* your workspace file (the
+   target), *base* the revision p4 compares both with. The depot revisions are in temp folders
+   that say what they are, e.g. `…/theirs #7/server/main/src/file.cpp` and
+   `…/base #6/server/main/src/file.cpp`. p4merge also gets pane titles, e.g.
+   `theirs (source): //server/main/src/file.cpp#7` and
+   `yours (target): //server/branch2/src/file.cpp#4 (workspace)`.
 3. When the tool exits 0 with a changed result, the result is accepted as an edited merge,
    like `p4 resolve`'s own `ae`, and written to the file (through the buffer if it's open).
 4. Anything else stays unresolved and goes to quickfix, where `R` on an entry tries again.

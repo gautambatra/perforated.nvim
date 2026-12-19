@@ -1145,9 +1145,11 @@ T['m4']['resolve: -am takes clean merges; conflicts go to the merge tool'] = fun
   H.eq(child.lua_get('_G.menus[#_G.menus].header'), { '1 file(s) merged with your merge tool' })
   local args = vim.fn.readfile(log)
   H.eq(#args, 4)
-  H.eq(args[1]:match('a%.txt%.base$') ~= nil, true) -- base, theirs, yours, merged
-  H.eq(args[2]:match('a%.txt%.theirs$') ~= nil, true)
+  -- base, theirs, yours, merged; the depot revisions in folders saying what they are
+  H.eq(args[1]:match('/base #2/depot/main/a%.txt$') ~= nil, true)
+  H.eq(args[2]:match('/theirs #3/depot/main/a%.txt$') ~= nil, true)
   H.eq(args[3], root .. '/main/a.txt')
+  H.eq(args[4]:match('/merged/a%.txt$') ~= nil, true)
   H.eq(child.api.nvim_buf_get_lines(0, 0, 1, false)[1], 'merged1')
   H.eq(p4({ '-ztag', 'fstat', '-Ru', root .. '/main/a.txt' }), '')
 end
@@ -1822,12 +1824,16 @@ T['m4']['integrate: a conflict merged with the tool goes into the read-only file
   local fix_a = server:p4({ 'changes', '-m1', '//depot/main/a.txt' }).stdout:match('Change (%d+)')
   bob_submits('main/b.txt', 'main-b\n', 'fix b')
   local fix_b = server:p4({ 'changes', '-m1', '//depot/main/b.txt' }).stdout:match('Change (%d+)')
-  local result = server.dir .. '/result.txt'
+  local result, log = server.dir .. '/result.txt', server.dir .. '/merge.log'
+  -- p4merge (the fake, by that name): pane titles first
+  local p4merge = server.dir .. '/bin/p4merge'
+  vim.fn.mkdir(server.dir .. '/bin', 'p')
+  vim.uv.fs_symlink(H.root .. '/tests/bin/fake-merge', p4merge)
   child.lua(([[
     require('perforated.ui.prompt').input = function(_, cb) cb('//depot/rel/...') end
     vim.ui.select = function(items, _, cb) cb(items[1]) end -- default changelist
-    require('perforated.config').set({ merge = { tool = 'FAKE_MERGE_RESULT=%s %s' } })
-  ]]):format(result, H.root .. '/tests/bin/fake-merge'))
+    require('perforated.config').set({ merge = { tool = 'FAKE_MERGE_RESULT=%s FAKE_MERGE_LOG=%s %s' } })
+  ]]):format(result, log, p4merge))
   H.stub_menu(child) -- resolve's result pop-up
   local function integrate(change)
     child.lua(
@@ -1843,6 +1849,28 @@ T['m4']['integrate: a conflict merged with the tool goes into the read-only file
   H.write(result, 'merged-a\nl2\nl3\nl4\nl5\n')
   integrate(fix_a)
   H.eq(vim.fn.readfile(root .. '/rel/a.txt')[1], 'merged-a')
+  -- titles: which side is the source, which the target, at which revisions
+  local args = vim.fn.readfile(log)
+  H.eq(vim.list_slice(args, 1, 8), {
+    '-nb',
+    'base: //depot/main/a.txt#1',
+    '-nl',
+    'theirs (source): //depot/main/a.txt#2',
+    '-nr',
+    'yours (target): //depot/rel/a.txt#2 (workspace)',
+    '-nm',
+    'merged → //depot/rel/a.txt',
+  })
+  H.eq(args[9]:match('/base #1/depot/main/a%.txt$') ~= nil, true)
+  H.eq(args[10]:match('/theirs #2/depot/main/a%.txt$') ~= nil, true)
+  H.eq(args[11], root .. '/rel/a.txt')
+  H.eq(args[12]:match('/merged/a%.txt$') ~= nil, true)
+  -- the program of a tool setting: after assignments and `env`
+  H.eq(
+    child.lua_get([[vim.tbl_map(require('perforated.tools').exe,
+      { 'env LANG=C p4merge -C utf8', 'X=1 /opt/P4Merge.exe', 'meld', '' })]]),
+    { 'p4merge', 'p4merge', 'meld', '' }
+  )
   -- loaded in a buffer
   child.cmd('edit ' .. root .. '/rel/b.txt')
   wait([[(require('perforated.buffer').get() or {}).status == 'clean']])

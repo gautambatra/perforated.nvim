@@ -36,6 +36,19 @@ function M.merge_tool(ws, cb)
   M.setting(ws, 'P4MERGE', cb)
 end
 
+--- The program a tool setting runs, lower case, without `.exe`: its first word after any
+--- `NAME=value` assignments and `env` (`env LANG=C p4merge -C utf8-bom` → `p4merge`).
+---@param tool string
+---@return string
+function M.exe(tool)
+  for _, w in ipairs(vim.split(vim.trim(tool), '%s+')) do
+    if w ~= 'env' and not w:match('^[%a_][%w_]*=') then
+      return (vim.fs.basename(w):lower():gsub('%.exe$', ''))
+    end
+  end
+  return ''
+end
+
 --- Is this a terminal tool (runs in a terminal tab) rather than a GUI one?
 ---@param tool string
 ---@return boolean

@@ -1,9 +1,11 @@
 --- Resolve (`R`, `:P4 resolve`), the way `p4 resolve` does it — no merge logic here:
 ---
 ---   1. `resolve -am`: p4 accepts every clean merge.
----   2. For each remaining content conflict: base and theirs are printed to temp files, and
----      the merge tool ($P4MERGE or `merge.tool`) runs asynchronously as
----      `tool base theirs yours merged` (p4's convention).
+---   2. For each remaining content conflict: base and theirs are printed to temp files named
+---      for what they are (`<tmp>/theirs #7/server/main/src/file.cpp`), and the merge tool
+---      ($P4MERGE or `merge.tool`) runs asynchronously as `tool base theirs yours merged`
+---      (p4's convention); p4merge also gets pane titles (`-nb -nl -nr -nm`: depot paths,
+---      revisions, source/target in an integrate).
 ---   3. Exit 0 with a changed result: accepted as an edited merge, the way p4's own resolve
 ---      does after its merge tool (`ae`): `resolve -af` ("edit from"), then the result is
 ---      written over the workspace file (through its buffer when loaded), made writable first
@@ -72,6 +74,62 @@ local function write_result(path, lines)
   return not ok and tostring(err) or nil
 end
 
+--- A revision as p4 writes it after a path: `7` → `#7`; `#7`, `@123` as they are.
+---@param rev string
+---@return string
+local function rev_text(rev)
+  return rev:match('^[#@]') and rev or ('#' .. rev)
+end
+
+--- Where a depot revision goes for the merge tool: a folder saying what it is, then the depot
+--- path (`<dir>/theirs #7/server/main/src/file.cpp`). Tools show paths: the stream, the file
+--- and the revision show; the file keeps its name (and extension, for highlighting).
+---@param dir string
+---@param role string  'base' | 'theirs'
+---@param file string?  depot path
+---@param rev string?
+---@param name string  the file's name, when there is no depot path (no base)
+---@return string
+function M._merge_path(dir, role, file, rev, name)
+  if not file or not rev or rev == '' or rev == 'none' then
+    return ('%s/%s (none)/%s'):format(dir, role, name)
+  end
+  local folder = (role .. ' ' .. rev_text(rev)):gsub('/', '_')
+  return ('%s/%s/%s'):format(dir, folder, file:gsub('^//', ''))
+end
+
+--- Pane titles for a tool that takes them (p4merge: `-nb -nl -nr -nm`, before the files), as
+--- p4 names the sides. In an integrate (theirs is another file) they say which is the source
+--- and which the target. `target`: the workspace file's depot path and have revision (fstat),
+--- nil when unknown.
+---@param tool string
+---@param rec table  a `resolve -n -o` record
+---@param target { depotFile: string?, haveRev: string? }?
+---@return string[]
+function M._titles(tool, rec, target)
+  local exe = require('perforated.tools').exe(tool)
+  if exe ~= 'p4merge' then
+    return {}
+  end
+  local depot = target and target.depotFile
+  local integ = depot ~= nil and rec.fromFile ~= nil and rec.fromFile ~= depot
+  local base = spec_of(rec.baseFile, rec.baseRev and rev_text(rec.baseRev))
+  local theirs = spec_of(rec.fromFile, rec.endFromRev and rev_text(rec.endFromRev))
+  local mine = depot
+      and (depot .. (target.haveRev and target.haveRev ~= '' and rev_text(target.haveRev) or ''))
+    or rec.clientFile
+  return {
+    '-nb',
+    'base: ' .. (base or 'none'),
+    '-nl',
+    (integ and 'theirs (source): ' or 'theirs: ') .. (theirs or '?'),
+    '-nr',
+    (integ and 'yours (target): ' or 'yours: ') .. tostring(mine) .. ' (workspace)',
+    '-nm',
+    'merged → ' .. tostring(depot or rec.clientFile),
+  }
+end
+
 --- Merge one conflict with the tool.
 ---@param ws perforated.Workspace
 ---@param rec table  a `resolve -n -o` record
@@ -85,10 +143,10 @@ local function merge_one(ws, rec, tool, cb)
     return cb(false, 'no "theirs" revision')
   end
   local p4 = require('perforated.p4')
-  local got, base, theirs, err = 0, nil, nil, nil
+  local got, base, theirs, err, target = 0, nil, nil, nil, nil
   local function fetched()
     got = got + 1
-    if got < 2 then
+    if got < 3 then
       return
     end
     if not base or not theirs then
@@ -98,10 +156,13 @@ local function merge_one(ws, rec, tool, cb)
     vim.fn.mkdir(dir, 'p')
     local name = vim.fs.basename(path)
     local f = {
-      base = dir .. '/' .. name .. '.base',
-      theirs = dir .. '/' .. name .. '.theirs',
-      merged = dir .. '/' .. name .. '.merged',
+      base = M._merge_path(dir, 'base', rec.baseFile, rec.baseRev, name),
+      theirs = M._merge_path(dir, 'theirs', rec.fromFile, rec.endFromRev, name),
+      merged = dir .. '/merged/' .. name,
     }
+    for _, file in pairs(f) do
+      vim.fn.mkdir(vim.fs.dirname(file), 'p')
+    end
     local mine = yours(path)
     vim.fn.writefile(base, f.base)
     vim.fn.writefile(theirs, f.theirs)
@@ -109,7 +170,8 @@ local function merge_one(ws, rec, tool, cb)
     local before = table.concat(mine, '\n')
     require('perforated.core.debug').log('info', 'resolve', 'merge tool for %s: %s', path, tool)
     local tools = require('perforated.tools')
-    tools.run(ws, tool, { f.base, f.theirs, path, f.merged }, function(code, terr)
+    local argv = vim.list_extend(M._titles(tool, rec, target), { f.base, f.theirs, path, f.merged })
+    tools.run(ws, tool, argv, function(code, terr)
       local result = vim.fn.readfile(f.merged)
       vim.fn.delete(dir, 'rf')
       if code ~= 0 then
@@ -155,6 +217,11 @@ local function merge_one(ws, rec, tool, cb)
   end
   p4.print(ws, theirs_spec, {}, function(l, e)
     theirs, err = l, err or e
+    fetched()
+  end)
+  -- The workspace file's depot path and revision, for the tool's titles (none: its path).
+  ws:run({ 'fstat', '-T', 'depotFile,haveRev', p4.escape(path) }, {}, function(res)
+    target = res.records and res.records[1] or nil
     fetched()
   end)
 end
