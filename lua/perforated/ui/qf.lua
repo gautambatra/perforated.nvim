@@ -95,6 +95,26 @@ function M.set(spec)
   return id
 end
 
+--- A list whose job is done: add `suffix` to its title (it stays in the history, `:colder`)
+--- and close the quickfix window if it's still showing it. Another list now current stays open.
+---@param id integer?
+---@param suffix string
+function M.done(id, suffix)
+  if not id then
+    return
+  end
+  local l = vim.fn.getqflist({ id = id, title = 1 })
+  if (l.id or 0) == 0 then
+    return -- no longer in the history
+  end
+  if not l.title:find(suffix, 1, true) then
+    vim.fn.setqflist({}, 'a', { id = id, title = l.title .. suffix })
+  end
+  if vim.fn.getqflist({ id = 0 }).id == id then
+    vim.cmd('cclose')
+  end
+end
+
 --- File entry helper.
 ---@param path string
 ---@param text string

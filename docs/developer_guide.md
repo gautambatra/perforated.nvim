@@ -1672,7 +1672,10 @@ question, with an `after` hook in place of the result pop-up (`after_sync(…, q
 the unresolved files and problems), resolves the integrate's own files (`resolve.run`), stops
 if one is left or p4 couldn't update one, else `go` starts over from the preview. Preview
 (`integrate -n`; an error there reports "integrate failed") to quickfix, confirm, integrate
-under a busy pop-up ("Merging CL N…"), then resolve. Without a changelist, pick one
+under a busy pop-up ("Merging CL N…"), then resolve. When the resolve leaves nothing (and
+wasn't cancelled or failed: `resolve.run`'s third callback argument), `qf.done` marks the preview
+list " · integrated" and closes its window; a file left unresolved brings resolve's own list
+instead. Without a changelist, pick one
 from a source path's history.
 
 #### `jobs.lua`, `ui/progress.lua`
@@ -1909,6 +1912,9 @@ buffer. Unresolved files are opened files, so the check reads `poll.settled` (th
 answer to the change); only for a workspace the poll doesn't follow, or an event naming no
 workspace, it fstats them (one call per workspace); when the current list is left with no entries its
 window is closed (`cclose`), so an empty window doesn't keep the focus and the space.
+`done(id, suffix)`: a list whose job is over (an integrate's preview once all its files are
+resolved) gets the suffix on its title, stays in the history (`:colder`), and its window closes
+if it is still the current list.
 
 #### `ui/toast.lua`
 Pop-up notifications, non-focusable, centred horizontally, placed by kind (`place`):

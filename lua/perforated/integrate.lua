@@ -334,7 +334,7 @@ local function go(ws, change, src, target, into, cb)
       end
       return cb(false)
     end
-    qf.set({
+    local preview_list = qf.set({
       title = ('P4 integrate CL %s preview'):format(change),
       kind = 'integrate_preview',
       items = items,
@@ -366,7 +366,11 @@ local function go(ws, change, src, target, into, cb)
         end
         notify(('integrated %d file(s) from CL %s; resolving…'):format(#targets, change))
         require('perforated.checkout').changed(ws)
-        require('perforated.resolve').run(ws, targets, function()
+        require('perforated.resolve').run(ws, targets, function(_, left, unknown)
+          -- Every file resolved: the preview has done its job (one left: resolve's own list).
+          if left == 0 and not unknown then
+            qf.done(preview_list, ' · integrated')
+          end
           cb(true)
         end)
       end)

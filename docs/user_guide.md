@@ -750,6 +750,9 @@ list, where `R` resumes. If p4 can't say which files are still unresolved after 
    still unresolved after the sync, the integrate stops there (`R` in quickfix, then `I`
    again). You can also integrate without syncing, or cancel.
 4. **Integrate and resolve.** Clean merges are accepted; conflicts go to your merge tool.
+   Once every file is resolved, the preview list closes (it stays in the quickfix history,
+   `:colder`, marked "integrated"). A file left unresolved goes to a quickfix list of its own,
+   where `R` resumes.
 
 `:P4 integrate` with no number asks for a source path and lets you pick one of its
 changelists.

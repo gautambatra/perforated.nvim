@@ -254,7 +254,8 @@ M._report = report
 --- Resolve files (nil = every file that needs it).
 ---@param ws perforated.Workspace
 ---@param paths string[]?
----@param cb fun(resolved: integer, left: integer)?
+---@param cb fun(resolved: integer, left: integer, unknown: boolean?)?  `unknown`: cancelled or
+---  failed, so what's left can't be said
 function M.run(ws, paths, cb)
   cb = cb or function() end
   local opts = paths
@@ -290,13 +291,13 @@ function M.run(ws, paths, cb)
       jobs.finish(job, msg, 'warn')
       toast.notify('[perforated] ' .. msg, vim.log.levels.WARN)
       co.changed(ws, paths and { files = paths } or nil)
-      return cb(0, 0)
+      return cb(0, 0, true)
     end
     if not res.ok and #res.records == 0 and #res.errors > 0 then
       unbusy()
       jobs.finish(job, 'resolve failed: ' .. res.errors[1], true)
       report({ 'Resolve failed:', '  ' .. vim.trim(res.errors[1]) }, false, vim.log.levels.ERROR)
-      return cb(0, 0)
+      return cb(0, 0, true)
     end
     local attempted = {}
     for _, r in ipairs(res.records) do
@@ -323,7 +324,7 @@ function M.run(ws, paths, cb)
             '  ' .. why,
             ':P4 status shows the files still unresolved.',
           }, false, vim.log.levels.ERROR)
-          return cb(0, 0)
+          return cb(0, 0, true)
         end
         local conflicts = {}
         for _, r in ipairs(pending.records) do

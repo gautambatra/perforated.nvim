@@ -1928,6 +1928,59 @@ T['m4']['integrate: three changelists one after another, between virtual streams
   expect('f7', {}) -- added in C3: branched
 end
 
+T['m4']['integrate: once every file is resolved, the preview list closes'] = function()
+  setup()
+  -- c.txt and d.txt merge cleanly; a.txt and b.txt conflict and go to the merge tool
+  H.write(root .. '/main/c.txt', 'c1\n')
+  H.write(root .. '/main/d.txt', 'd1\n')
+  p4({ 'add', root .. '/main/c.txt', root .. '/main/d.txt' })
+  p4({ 'submit', '-d', 'c and d' })
+  p4({ 'integrate', '//depot/main/...', '//depot/rel/...' })
+  p4({ 'submit', '-d', 'branch rel' })
+  p4({ 'edit', root .. '/rel/a.txt', root .. '/rel/b.txt' })
+  H.write(root .. '/rel/a.txt', 'rel1\nl2\nl3\nl4\nl5\n')
+  H.write(root .. '/rel/b.txt', 'rel-b\n')
+  p4({ 'submit', '-d', 'rel work' })
+  local bp4 = function(args)
+    server:p4(args, { client = 'bob_ws', user = 'bob', cwd = bob })
+  end
+  bp4({ 'sync' })
+  bp4({ 'edit', bob .. '/main/...' })
+  H.write(bob .. '/main/a.txt', 'main1\nl2\nl3\nl4\nl5\n')
+  H.write(bob .. '/main/b.txt', 'main-b\n')
+  H.write(bob .. '/main/c.txt', 'c2\n')
+  H.write(bob .. '/main/d.txt', 'd2\n')
+  bp4({ 'submit', '-d', 'fix all four' })
+  local fix = server:p4({ 'changes', '-m1', '//depot/main/...' }).stdout:match('Change (%d+)')
+  local result = server.dir .. '/result.txt'
+  H.write(result, 'merged\n')
+  child.lua(([[
+    require('perforated.ui.prompt').input = function(_, cb) cb('//depot/rel/...') end
+    vim.ui.select = function(items, _, cb) cb(items[1]) end
+    require('perforated.config').set({ merge = { tool = 'FAKE_MERGE_RESULT=%s %s' } })
+  ]]):format(result, H.root .. '/tests/bin/fake-merge'))
+  H.stub_menu(child)
+  child.lua(
+    ([[_G.r = nil; require('perforated.integrate').run(require('perforated.core.workspace').list()[1], %q, function(ok) _G.r = ok end)]]):format(
+      fix
+    )
+  )
+  wait('_G.r ~= nil')
+  H.eq(child.lua_get('_G.r'), true)
+  H.eq(child.lua_get('_G.menus[#_G.menus].header'), {
+    '2 file(s) merged automatically',
+    '2 file(s) merged with your merge tool',
+  })
+  H.eq(p4({ '-ztag', 'fstat', '-Ru', root .. '/rel/...' }), '')
+  -- the window is closed; the preview stays in the history, marked done
+  H.eq(child.lua_get([[vim.fn.getqflist({ winid = 0 }).winid]]), 0)
+  H.eq(
+    child.lua_get([[vim.fn.getqflist({ title = 1 }).title]]),
+    ('P4 integrate CL %s preview · integrated'):format(fix)
+  )
+  H.eq(child.lua_get('#vim.fn.getqflist()'), 4)
+end
+
 T['m4']['integrate: a conflict merged with the tool goes into the read-only file; submits'] = function()
   setup()
   p4({ 'integrate', '//depot/main/...', '//depot/rel/...' })
