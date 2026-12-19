@@ -139,7 +139,9 @@ Client alice_ws  Stream //main/dev  User alice  perforce:1666  online
 
 ### What it shows
 
-- **The top line:** client, stream, user, server and connection state.
+- **The top line:** client, stream, user, server and connection state. It stays at the top
+  of the window while you scroll (it's the window's winbar), in every window showing the view.
+  In a narrow window the server address is cut first.
 - **Sync CL:** the newest changelist your workspace has synced. `gd`, `K` and `y` work on it.
 - **Pending:** your pending changelists, the default one first and then the newest, with their
   files and shelved files. Every changelist starts expanded, so your opened files are in view.

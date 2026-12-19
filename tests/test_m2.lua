@@ -97,6 +97,22 @@ local function footer_at(text)
   end)()]])
 end
 
+--- The client view's top bar (its window's winbar) as drawn, and its colours: { start, group }.
+local function bar(win)
+  return child.lua_get(
+    [[(function(win)
+    local wb = vim.wo[win].winbar
+    if wb == '' then return { str = '', highlights = {} } end
+    return vim.api.nvim_eval_statusline(wb, { winid = win, use_winbar = true, highlights = true })
+  end)(...)]],
+    { win or child.api.nvim_get_current_win() }
+  )
+end
+
+local function has_bar(text, win)
+  return bar(win).str:find(text, 1, true) ~= nil
+end
+
 local function has_line(text)
   for _, l in ipairs(lines()) do
     if l:find(text, 1, true) then
@@ -150,7 +166,7 @@ T['client view']['gW switches to another of your clients in the same window'] = 
     end
   end)()]])
   H.eq(child.api.nvim_get_current_win(), win)
-  H.eq(has_line('Client alice_other'), true)
+  H.eq(has_bar('Client alice_other'), true)
   H.eq(has_line('Fix parser'), false)
   -- The file buffers keep their own workspace.
   H.eq(
@@ -170,7 +186,7 @@ T['client view']['gW switches to another of your clients in the same window'] = 
       if l:find('Fix parser', 1, true) then return true end
     end
   end)()]])
-  H.eq(has_line('Client alice_ws'), true)
+  H.eq(has_bar('Client alice_ws'), true)
 end
 
 T['client view']['gW keeps the client and shows p4 message when the switch fails'] = function()
@@ -188,7 +204,7 @@ T['client view']['gW keeps the client and shows p4 message when the switch fails
   child.type_keys('gW')
   H.eq(H.wait_message(child, 'can only be used from host', 15000), true)
   H.eq(H.wait_message(child, 'Perforce: error'), true)
-  H.eq(has_line('Client alice_ws'), true)
+  H.eq(has_bar('Client alice_ws'), true)
   H.eq(has_line('Fix parser'), true)
 end
 
@@ -345,7 +361,7 @@ end
 T['client view']['shows pending CLs, files, shelves, stale files, submitted, reconcile'] = function()
   open_view()
   H.eq(#child.api.nvim_list_tabpages(), 2)
-  H.eq(has_line('Client alice_ws'), true)
+  H.eq(has_bar('Client alice_ws'), true)
   H.eq(has_line('Sync CL: 1  initial import'), true) -- the newest changelist we have
   H.eq(lines()[goto_line('Sync CL:')]:match('^(%s*)Sync CL:'), '    ') -- level with the changelists
   H.eq(goto_line('Sync CL:') < goto_line('Pending'), true)
@@ -371,7 +387,7 @@ T['client view']['shows pending CLs, files, shelves, stale files, submitted, rec
   H.expect.no_equality(footer:find('Q send to quickfix', 1, true), nil)
   H.eq(footer:find('sync workspace', 1, true), nil)
   -- Not on a changelist or file: workspace-wide keys instead of "send to quickfix".
-  for _, line in ipairs({ 'Client alice_ws', 'Pending', 'Recent submitted' }) do
+  for _, line in ipairs({ 'Pending', 'Recent submitted' }) do
     footer = footer_at(line)
     H.eq(footer:find('send to quickfix', 1, true), nil)
     H.expect.no_equality(footer:find('gS sync workspace', 1, true), nil)
@@ -458,30 +474,25 @@ T['client view']['? help is in sections; the top line and the footer are bars'] 
     child.lua_get([[vim.api.nvim_get_hl(0, { name = 'PerforatedFooter' }).link]]),
     'PerforatedBar'
   )
-  goto_line('Client alice_ws')
-  local marks = child.lua_get([[(function()
-    local ns = require('perforated.ui.tree').ns
-    local out = {}
-    -- ephemeral: capture what the provider draws for the header row
-    local set = vim.api.nvim_buf_set_extmark
-    vim.api.nvim_buf_set_extmark = function(b, n, r, c, o)
-      if n == ns and r == 0 then
-        local text = o.end_col and vim.trim(vim.api.nvim_buf_get_text(b, r, c, r, o.end_col, {})[1])
-        table.insert(out, { o.hl_group, o.hl_eol or false, text })
+  -- the top bar is the winbar: blue to the right edge; headings black, values light
+  local b = bar()
+  local function hl_of(text)
+    local at = b.str:find(text, 1, true) - 1
+    local group
+    for _, h in ipairs(b.highlights) do
+      if h.start <= at then
+        group = h.group
       end
-      return set(b, n, r, c, o)
     end
-    vim.cmd('redraw!')
-    vim.api.nvim_buf_set_extmark = set
-    return out
-  end)()]])
-  H.eq(marks[1][1], 'PerforatedBar')
-  H.eq(marks[1][2], true)
-  -- headings black, values light: `Client` and `alice_ws`, `User` and `alice`
-  H.eq(marks[2], { 'PerforatedBar', false, 'Client' })
-  H.eq(marks[3], { 'PerforatedBarText', false, 'alice_ws' })
-  H.eq(marks[4], { 'PerforatedBar', false, 'User' })
-  H.eq(marks[5], { 'PerforatedBarText', false, 'alice' })
+    return group
+  end
+  H.eq(b.str:match('^Client alice_ws  User alice  ') ~= nil, true)
+  H.eq(hl_of('Client'), 'PerforatedBar')
+  H.eq(hl_of('alice_ws'), 'PerforatedBarText')
+  H.eq(hl_of('User'), 'PerforatedBar')
+  H.eq(hl_of('alice '), 'PerforatedBarText')
+  H.eq(b.highlights[#b.highlights].group, 'PerforatedBar') -- the fill
+  H.eq(#b.str, child.api.nvim_win_get_width(0))
   -- the footer: keys black and bold, descriptions light
   child.cmd('doautocmd CursorMoved')
   local foot = child.lua_get([[(function()
@@ -501,6 +512,39 @@ T['client view']['? help is in sections; the top line and the footer are bars'] 
   end)()]])
   H.eq(foot[#foot - 1], { '?', 'PerforatedBarBold' })
   H.eq(foot[#foot], { 'help', 'PerforatedBarText' })
+end
+
+T['client view']['the top bar stays put: scrolling, splits, other buffers in its window'] = function()
+  open_view()
+  local win = child.api.nvim_get_current_win()
+  H.eq(has_bar('Client alice_ws'), true)
+  H.eq(has_line('Client alice_ws'), false) -- not a buffer line: it doesn't scroll
+  H.eq(lines()[1]:find('Sync CL:', 1, true) ~= nil, true)
+  child.cmd('normal! G')
+  H.eq(has_bar('Client alice_ws'), true)
+  -- a split shows it too
+  child.cmd('split')
+  local split = child.api.nvim_get_current_win()
+  H.eq(has_bar('Client alice_ws', split), true)
+  -- another buffer in a view window: no bar there; the view back: the bar back
+  child.cmd('enew')
+  H.eq(child.wo.winbar, '')
+  H.eq(has_bar('Client alice_ws', win), true)
+  child.cmd('buffer ' .. child.lua_get(view_expr(root) .. '.buf'))
+  H.eq(has_bar('Client alice_ws'), true)
+  child.cmd('close')
+  -- the view in a window that never had it, and that buffer elsewhere
+  child.cmd('enew')
+  child.cmd('edit ' .. root .. '/d.txt')
+  H.eq(child.wo.winbar, '')
+  child.cmd('buffer ' .. child.lua_get(view_expr(root) .. '.buf'))
+  H.eq(has_bar('Client alice_ws'), true)
+  -- a narrow window cuts the server address, not the client and the user
+  child.cmd('vsplit')
+  child.cmd('vertical resize 30')
+  local narrow = bar()
+  H.eq(#narrow.str, 30)
+  H.eq(narrow.str:match('^Client alice_ws  User alice') ~= nil, true)
 end
 
 T['client view']['<F5> refreshes the view'] = function()
@@ -3077,7 +3121,7 @@ T['client view']['W switches to all my clients and back; A no longer does'] = fu
   goto_line('Pending')
   child.type_keys('A')
   vim.uv.sleep(500)
-  H.eq(has_line('[all my clients]'), false)
+  H.eq(has_bar('[all my clients]'), false)
   H.expect.no_equality(footer_at('Pending'):find('W all my clients', 1, true), nil)
   child.type_keys('W')
   wait(
@@ -3085,7 +3129,7 @@ T['client view']['W switches to all my clients and back; A no longer does'] = fu
       view_expr(root)
     )
   )
-  H.eq(has_line('[all my clients]'), true)
+  H.eq(has_bar('[all my clients]'), true)
   H.expect.no_equality(footer_at('Pending'):find('W this client', 1, true), nil)
   goto_line('Pending')
   child.type_keys('W')

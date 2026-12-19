@@ -2007,8 +2007,14 @@ file `:edit`ed into a diff side shows as a diff, and Neovim restores diff mode w
 window showed in the diff comes back); `:P4` from a diff tab doesn't make its window the
 origin. `file_node` renders a file row
 (action, icon, path, `#have/#head`, stale/unresolved badges, the `●`/dimmed changed marker,
-and in "Needs attention" the changelist). `build(view, data)` assembles the sections: header,
-Sync CL, Pending (per changelist, with shelves; a changelist starts open unless it has more
+and in "Needs attention" the changelist). The top bar (client, stream, user, server,
+connection) is the window's winbar, so it doesn't scroll: `update_bar(view, loading)` builds
+one plain string (`%#Group#` items only, no `%{}`, so drawing it runs no Lua; `%` in names
+doubled; `%<` before the server address, cut first; `%=` fills the rest blue) and sets it on
+every window showing the view, as `vim.wo[win][0]` (local to the view's buffer in that window:
+another buffer there gets the window's global value back), and only when it changed. `build`
+and the first paint call it; `BufWinEnter` puts it on a window the view comes into.
+`build(view, data)` assembles the sections: Sync CL, Pending (per changelist, with shelves; a changelist starts open unless it has more
 files than `client_view.expand_limit` (0 = no limit), and `view.cl_files` — each changelist's
 files at the last build — re-opens one (and the Pending section) when a file appears in it that
 wasn't there before, overriding a collapse in `tree.folds`), Needs attention, Workspace reconcile (lazy,

@@ -97,6 +97,57 @@ local function file_node(view, rec, prefix)
   }
 end
 
+--- The top bar (client, stream, user, server, connection): the window's winbar, so it stays
+--- put when the view scrolls. One plain string (colour items only, no `%{}`: drawing it runs no
+--- Lua), set on every window showing the view, local to the view's buffer there (`[0]`: another
+--- buffer in the window doesn't inherit it). `%<`: a narrow window cuts the server address first.
+---@param view table
+---@param loading boolean?  the first paint: the client's name only
+function M.update_bar(view, loading)
+  local ws = view.ws
+  local function esc(s)
+    return (tostring(s):gsub('%%', '%%%%'))
+  end
+  local parts = {}
+  local function add(text, hl)
+    if text ~= '' then
+      parts[#parts + 1] = '%#' .. hl .. '#' .. esc(text)
+    end
+  end
+  add('Client ', 'PerforatedBar')
+  add(ws:client() or (loading and '…' or '?'), 'PerforatedBarText')
+  if not loading then
+    local info = ws.info or {}
+    local conn = ws.conn.state
+    if info.clientStream then
+      add('  Stream ', 'PerforatedBar')
+      add(info.clientStream, 'PerforatedBarText')
+    end
+    add('  User ', 'PerforatedBar')
+    add(ws:user() or '?', 'PerforatedBarText')
+    parts[#parts + 1] = '%<'
+    add(
+      '  '
+        .. vim.fn.strcharpart(
+          (ws.settings and ws.settings.P4PORT) or info.serverAddress or '',
+          0,
+          40
+        ),
+      'PerforatedBarText'
+    )
+    add('  ' .. conn, conn == 'online' and 'PerforatedBarText' or 'PerforatedBarBold')
+    if view.scope == 'user' then
+      add('  [all my clients]', 'PerforatedBarBold')
+    end
+  end
+  view.bar = table.concat(parts) .. '%#PerforatedBar#%='
+  for _, win in ipairs(vim.fn.win_findbuf(view.buf)) do
+    if vim.wo[win][0].winbar ~= view.bar then
+      vim.wo[win][0].winbar = view.bar
+    end
+  end
+end
+
 ---@param view table
 ---@param data table
 ---@return perforated.TreeNode[]
@@ -105,32 +156,7 @@ local function build(view, data)
   local icons = require('perforated.ui.icons')
   local roots = {}
 
-  -- Header
-  local info = ws.info or {}
-  local conn = ws.conn.state
-  roots[#roots + 1] = {
-    id = 'hdr',
-    kind = 'header',
-    line_hl = 'PerforatedBar',
-    text = {
-      { 'Client ', 'PerforatedBar' },
-      { ws:client() or '?', 'PerforatedBarText' },
-      { info.clientStream and '  Stream ' or '', 'PerforatedBar' },
-      { info.clientStream or '', 'PerforatedBarText' },
-      { '  User ', 'PerforatedBar' },
-      { ws:user() or '?', 'PerforatedBarText' },
-      {
-        '  ' .. vim.fn.strcharpart(
-          (ws.settings and ws.settings.P4PORT) or info.serverAddress or '',
-          0,
-          40
-        ),
-        'PerforatedBarText',
-      },
-      { '  ' .. conn, conn == 'online' and 'PerforatedBarText' or 'PerforatedBarBold' },
-      { view.scope == 'user' and '  [all my clients]' or '', 'PerforatedBarBold' },
-    },
-  }
+  M.update_bar(view)
 
   -- Sync CL: the newest changelist the workspace has
   local have = data.have
@@ -2649,13 +2675,8 @@ function M.open(ws, opts)
   keys.attach(buf, view.actions, view)
 
   -- Skeleton first (instant), then data.
+  M.update_bar(view, true)
   view.tree:set({
-    {
-      id = 'hdr',
-      kind = 'header',
-      line_hl = 'PerforatedBar',
-      text = { { 'Client ', 'PerforatedBar' }, { ws:client() or '…', 'PerforatedBarText' } },
-    },
     { id = 'sec:loading', kind = 'loading', text = { { 'loading…', 'PerforatedLoading' } } },
   })
   M.update_footer(view)
@@ -2771,6 +2792,9 @@ function M.open(ws, opts)
       view.win = vim.api.nvim_get_current_win()
       attach_footer(view, view.win)
       M.update_footer(view)
+      if view.bar then
+        vim.wo[view.win][0].winbar = view.bar
+      end
     end,
   })
   M.refresh(view)
