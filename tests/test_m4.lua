@@ -1891,6 +1891,98 @@ T['m4']['integrate: a conflict merged with the tool goes into the read-only file
   )
 end
 
+-- rel branched from main; Bob submits rel/a.txt#2 (line 3), so Alice's rel/a.txt (#1) is behind
+-- head; then a fix of line 1 on main. Confirmations record their question and choices, and
+-- answer from `_G.answers` (1 when none is left).
+local function stale_setup()
+  setup()
+  p4({ 'integrate', '//depot/main/...', '//depot/rel/...' })
+  p4({ 'submit', '-d', 'branch rel' })
+  bob_submits('rel/a.txt', 'l1\nl2\nbob3\nl4\nl5\n', 'rel work')
+  bob_submits('main/a.txt', 'fix1\nl2\nl3\nl4\nl5\n', 'fix a')
+  local fix = server:p4({ 'changes', '-m1', '//depot/main/a.txt' }).stdout:match('Change (%d+)')
+  child.lua([[
+    _G.asked, _G.answers = {}, {}
+    require('perforated.ui.prompt').input = function(_, cb) cb('//depot/rel/...') end
+    vim.ui.select = function(items, _, cb) cb(items[1]) end -- default changelist
+    require('perforated.ui.prompt').confirm = function(msg, choices)
+      table.insert(_G.asked, { msg = msg, choices = choices })
+      return table.remove(_G.answers, 1) or 1
+    end
+  ]])
+  H.stub_menu(child) -- resolve's result pop-up
+  return fix
+end
+
+local function integrate_cl(change)
+  child.lua(
+    ([[_G.r = nil; require('perforated.integrate').run(require('perforated.core.workspace').list()[1], %q, function(ok) _G.r = ok end)]]):format(
+      change
+    )
+  )
+  wait('_G.r ~= nil')
+  return child.lua_get('_G.r'), child.lua_get('_G.asked')
+end
+
+T['m4']['integrate: a target file behind head and not checked out: p4 brings it up to date'] = function()
+  local fix = stale_setup()
+  local ok, asked = integrate_cl(fix)
+  H.eq(ok, true)
+  H.eq(#asked, 1)
+  H.eq(asked[1].choices, '&Integrate\n&Cancel')
+  H.neq(asked[1].msg:find('rel/a.txt  you have #1, head #2', 1, true), nil)
+  H.neq(
+    asked[1].msg:find('p4 brings the files not checked out to the latest revision', 1, true),
+    nil
+  )
+  -- merged on top of Bob's revision
+  H.eq(vim.fn.readfile(root .. '/rel/a.txt'), { 'fix1', 'l2', 'bob3', 'l4', 'l5' })
+end
+
+T['m4']['integrate: a checked-out target behind head: sync it first, resolve, confirm again'] = function()
+  local fix = stale_setup()
+  p4({ 'edit', root .. '/rel/a.txt' })
+  H.write(root .. '/rel/a.txt', 'l1\nl2\nl3\nl4\nmine5\n')
+  child.lua([[_G.answers = { 1, 1 }]]) -- sync the stale file; then integrate
+  local ok, asked = integrate_cl(fix)
+  H.eq(ok, true)
+  H.eq(#asked, 2)
+  H.neq(asked[1].msg:find('rel/a.txt  you have #1, head #2 (checked out)', 1, true), nil)
+  H.eq(
+    asked[1].choices,
+    '&Sync the 1 stale file(s), then integrate\nSync the &whole workspace, then integrate\n&Integrate without syncing\n&Cancel'
+  )
+  H.eq(asked[2].choices, '&Integrate\n&Cancel') -- after the sync: nothing stale any more
+  -- your edit, Bob's revision, then main's fix; opened at the head revision
+  H.eq(vim.fn.readfile(root .. '/rel/a.txt'), { 'fix1', 'l2', 'bob3', 'l4', 'mine5' })
+  local f = p4({ '-ztag', 'fstat', '-T', 'haveRev,headRev,action', root .. '/rel/a.txt' })
+  H.neq(f:find('haveRev 2', 1, true), nil)
+  H.eq(p4({ '-ztag', 'fstat', '-Ru', root .. '/rel/...' }), '')
+  p4({ 'submit', '-d', 'integrate fix' }) -- not out of date
+  H.eq(p4({ 'print', '-q', '//depot/rel/a.txt' }), 'fix1\nl2\nbob3\nl4\nmine5\n')
+end
+
+T['m4']['integrate: a conflict left after the sync stops the integrate'] = function()
+  local fix = stale_setup()
+  p4({ 'edit', root .. '/rel/a.txt' })
+  H.write(root .. '/rel/a.txt', 'l1\nl2\nmine3\nl4\nl5\n') -- conflicts with Bob's line 3
+  child.lua(([[
+    require('perforated.config').set({ merge = { tool = 'FAKE_MERGE_EXIT=1 %s' } })
+    _G.answers = { 2 } -- sync the whole workspace first
+  ]]):format(H.root .. '/tests/bin/fake-merge'))
+  local ok, asked = integrate_cl(fix)
+  H.eq(ok, false)
+  H.eq(#asked, 1) -- stopped before the integrate's confirmation
+  H.neq(
+    H.messages(child)
+      :find('integrate stopped: 1 file(s) still need resolving after the sync', 1, true),
+    nil
+  )
+  local f = p4({ '-ztag', 'fstat', '-T', 'action,unresolved', root .. '/rel/a.txt' })
+  H.neq(f:find('action edit', 1, true), nil) -- not opened for integrate
+  H.neq(f:find('unresolved', 1, true), nil)
+end
+
 T['m4']['integrate: into a new changelist with the original description, edited'] = function()
   setup()
   p4({ 'integrate', '//depot/main/...', '//depot/rel/...' })

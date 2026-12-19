@@ -733,7 +733,14 @@ list, where `R` resumes. If p4 can't say which files are still unresolved after 
 2. **Changelist.** Pick where the files go: the default changelist, a pending one, a new one,
    or a new one with the original description filled in for you to edit. A new changelist is
    deleted again if you cancel.
-3. **Preview.** The planned files go to quickfix; you confirm.
+3. **Preview.** The planned files go to quickfix; you confirm. The confirmation names the
+   files you don't have at their latest revision. p4 brings one you haven't checked out up to
+   date as part of the merge. One you have checked out stays at its revision, and submitting
+   it would need a sync and a second resolve, so you're offered to sync first: those files,
+   or the whole workspace. Your edits are then resolved against the latest revision (merge
+   tool for conflicts), the integrate is previewed again and you confirm again. If a file is
+   still unresolved after the sync, the integrate stops there (`R` in quickfix, then `I`
+   again). You can also integrate without syncing, or cancel.
 4. **Integrate and resolve.** Clean merges are accepted; conflicts go to your merge tool.
 
 `:P4 integrate` with no number asks for a source path and lets you pick one of its

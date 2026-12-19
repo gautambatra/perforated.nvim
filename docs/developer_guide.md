@@ -1636,7 +1636,14 @@ between streams ("Must use a stream view to merge into //s2"); outside streams i
 The changelist comes from `checkout_prompt.pick_change` with
 `copy_desc`, which adds "+ new changelist with CL N's description…" (the editor pre-filled,
 `change_editor.new(ws, { desc })`, in normal mode); `pick_change` reports `created`, and a
-changelist created for an integrate that doesn't happen is deleted (`change -d`). Preview
+changelist created for an integrate that doesn't happen is deleted (`change -d`). Target files
+behind head (`_stale`: one `fstat -x -` of the preview's targets, haveRev < headRev) are named
+in the confirmation (`_ask`): p4 syncs one that isn't opened as part of the integrate
+(`otherAction sync`), so only Integrate/Cancel; one opened at an older revision adds "sync the
+stale files / the whole workspace first". `sync_first` runs `ops._run_sync` without its
+question, with an `after` hook in place of the result pop-up (`after_sync(…, quiet)` returns
+the unresolved files and problems), resolves the integrate's own files (`resolve.run`), stops
+if one is left or p4 couldn't update one, else `go` starts over from the preview. Preview
 (`integrate -n`; an error there reports "integrate failed") to quickfix, confirm, integrate
 under a busy pop-up ("Merging CL N…"), then resolve. Without a changelist, pick one
 from a source path's history.

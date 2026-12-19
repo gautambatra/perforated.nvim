@@ -1127,7 +1127,10 @@ end
 
 ---@param ws perforated.Workspace
 ---@param args string[]
-function M._run_sync(ws, args, shown, ws_rev, sync_like, cb)
+---@param after fun(left: { unresolved: table[], problems: table })?  instead of the pop-up
+--- (quickfix still set): what is left once the opened files' state is fresh (the integrate's
+--- "sync first" goes on to resolve its own files)
+function M._run_sync(ws, args, shown, ws_rev, sync_like, cb, after)
   local what = #args == 0 and 'workspace' or shown
   local jobs = require('perforated.jobs')
   local job, run_opts = jobs.start(
@@ -1237,8 +1240,11 @@ function M._run_sync(ws, args, shown, ws_rev, sync_like, cb)
     -- the view's refresh after this change shares the call.
     local timeout = require('perforated.config').get().runner.timeout
     require('perforated.poll').refresh(ws, { timeout = timeout }, function()
-      M.after_sync(ws, texts, attention, problems)
+      local left = M.after_sync(ws, texts, attention, problems, after ~= nil)
       cb(not failed and not res.cancelled)
+      if after then
+        after(left)
+      end
     end)
   end)
 end
@@ -1251,7 +1257,9 @@ end
 ---@param texts string[]  the sync's messages
 ---@param reported table[]  quickfix items from those messages
 ---@param problems { clobbered: string[], errors: string[] }?
-function M.after_sync(ws, texts, reported, problems)
+---@param quiet boolean?  no pop-up: return what is left instead
+---@return { unresolved: table[], problems: table }?
+function M.after_sync(ws, texts, reported, problems, quiet)
   problems = problems or { clobbered = clobbered(texts), errors = {} }
   local qf = require('perforated.ui.qf')
   local items = clobber_items(texts)
@@ -1282,6 +1290,9 @@ function M.after_sync(ws, texts, reported, problems)
       kind = 'sync_attention',
       items = items,
     })
+  end
+  if quiet then
+    return { unresolved = unresolved, problems = problems }
   end
   local offer = #unresolved > 0 and require('perforated.config').get().sync.resolve_prompt ~= false
   local unexpected = #problems.clobbered > 0 or #problems.errors > 0

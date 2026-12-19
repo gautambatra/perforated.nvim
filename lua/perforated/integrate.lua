@@ -119,6 +119,176 @@ function M.default_target(ws, src, cb)
   end)
 end
 
+--- The integrate's target files that are behind their head revision (one `fstat` of the
+--- preview's targets). p4 brings one that isn't opened up to date as part of the integrate
+--- (`sync/integrate`); one opened at an older revision stays there, and submitting it will
+--- need a sync and a second resolve.
+---@param ws perforated.Workspace
+---@param recs table[]  the preview's records
+---@param cb fun(stale: { depotFile: string, clientFile: string?, have: integer, head: integer, opened: boolean }[])
+function M._stale(ws, recs, cb)
+  local files = {}
+  for _, r in ipairs(recs) do
+    if r.depotFile then
+      files[#files + 1] = r.depotFile
+    end
+  end
+  if #files == 0 then
+    return cb({})
+  end
+  ws:run({ 'fstat', '-T', 'depotFile,clientFile,haveRev,headRev,action' }, {
+    globals = { '-x', '-' },
+    stdin = files,
+  }, function(res)
+    local out = {}
+    for _, f in ipairs(res.records or {}) do
+      local have, head = tonumber(f.haveRev), tonumber(f.headRev)
+      if f.depotFile and have and head and have < head then
+        out[#out + 1] = {
+          depotFile = f.depotFile,
+          clientFile = f.clientFile,
+          have = have,
+          head = head,
+          opened = f.action ~= nil,
+        }
+      end
+    end
+    table.sort(out, function(a, b)
+      return a.depotFile < b.depotFile
+    end)
+    cb(out)
+  end)
+end
+
+--- The confirmation, saying which target files are behind head and what that means; with one
+--- opened behind head: sync them (or the workspace) first, integrate anyway, or cancel.
+---@param ws perforated.Workspace
+---@param question string
+---@param stale table[]  (`_stale`)
+---@return 'integrate'|'sync_files'|'sync_workspace'|nil
+function M._ask(ws, question, stale)
+  local confirm = require('perforated.ui.prompt').confirm
+  if #stale == 0 then
+    return confirm(question, '&Integrate\n&Cancel', 2) == 1 and 'integrate' or nil
+  end
+  local function name(f)
+    local path = f.clientFile or f.depotFile
+    if ws.root and path:sub(1, #ws.root + 1) == ws.root .. '/' then
+      return path:sub(#ws.root + 2)
+    end
+    return path
+  end
+  local opened = 0
+  local lines = { question, '', 'Not at the latest revision:' }
+  for i, f in ipairs(stale) do
+    if i > 8 then
+      lines[#lines + 1] = ('  … and %d more'):format(#stale - 8)
+      break
+    end
+    lines[#lines + 1] = ('  %s  you have #%d, head #%d%s'):format(
+      name(f),
+      f.have,
+      f.head,
+      f.opened and ' (checked out)' or ''
+    )
+  end
+  for _, f in ipairs(stale) do
+    opened = opened + (f.opened and 1 or 0)
+  end
+  if opened < #stale then
+    lines[#lines + 1] = ''
+    lines[#lines + 1] = 'p4 brings the files not checked out to the latest revision for the merge.'
+  end
+  if opened == 0 then
+    return confirm(table.concat(lines, '\n'), '&Integrate\n&Cancel', 2) == 1 and 'integrate' or nil
+  end
+  lines[#lines + 1] = ''
+  lines[#lines + 1] = 'A checked-out file stays at its revision: submitting it will need a sync and'
+  lines[#lines + 1] = 'a second resolve. Sync first (your edits are resolved against the latest'
+  lines[#lines + 1] = 'revision, then the integrate is previewed again)?'
+  local choice = confirm(
+    table.concat(lines, '\n'),
+    ('&Sync the %d stale file(s), then integrate\nSync the &whole workspace, then integrate\n&Integrate without syncing\n&Cancel'):format(
+      #stale
+    ),
+    4
+  )
+  return ({ 'sync_files', 'sync_workspace', 'integrate' })[choice]
+end
+
+--- Sync first: the stale files (or the whole workspace) without the sync's own question, then
+--- resolve the integrate's files the sync left unresolved (clean merges taken, conflicts to the
+--- merge tool). `cb(false)` (the integrate stops, saying why) if p4 couldn't update one of
+--- them, the sync failed, or one is still unresolved.
+---@param ws perforated.Workspace
+---@param stale table[]  (`_stale`)
+---@param whole boolean  the whole workspace
+---@param cb fun(ok: boolean)
+local function sync_first(ws, stale, whole, cb)
+  local p4 = require('perforated.p4')
+  local ours = {}
+  local args = {}
+  for _, f in ipairs(stale) do
+    ours[f.depotFile] = true
+    if f.clientFile then
+      ours[vim.fs.normalize(f.clientFile)] = true
+    end
+    if not whole then
+      args[#args + 1] = p4.escape(f.clientFile or f.depotFile)
+    end
+  end
+  local shown = #args == 1 and vim.fn.fnamemodify(stale[1].clientFile or '', ':t')
+    or (#args .. ' files')
+  local synced = true
+  require('perforated.ops')._run_sync(ws, args, shown, nil, false, function(ok)
+    synced = ok
+  end, function(left)
+    local problems = left and left.problems or { clobbered = {}, errors = {} }
+    for _, path in ipairs(problems.clobbered or {}) do
+      if ours[vim.fs.normalize(path)] then
+        notify(
+          ("integrate stopped: p4 couldn't update %s (writable, not checked out)"):format(path),
+          vim.log.levels.ERROR
+        )
+        return cb(false)
+      end
+    end
+    if not synced then
+      notify('integrate stopped: the sync failed or was stopped (:P4 jobs)', vim.log.levels.ERROR)
+      return cb(false)
+    end
+    local mine, others = {}, 0
+    for _, r in ipairs(left and left.unresolved or {}) do
+      if ours[r.depotFile] or (r.clientFile and ours[vim.fs.normalize(r.clientFile)]) then
+        mine[#mine + 1] = r.clientFile
+      else
+        others = others + 1
+      end
+    end
+    if others > 0 then
+      notify(
+        ('%d other file(s) need resolving after the sync: in the quickfix list'):format(others),
+        vim.log.levels.WARN
+      )
+    end
+    if #mine == 0 then
+      return cb(true)
+    end
+    require('perforated.resolve').run(ws, mine, function(_, unresolved)
+      if (unresolved or 0) > 0 then
+        notify(
+          ('integrate stopped: %d file(s) still need resolving after the sync (R in the quickfix list, then I again)'):format(
+            unresolved
+          ),
+          vim.log.levels.WARN
+        )
+        return cb(false)
+      end
+      cb(true)
+    end)
+  end)
+end
+
 --- Preview, confirm, integrate, resolve.
 ---@param ws perforated.Workspace
 ---@param change string
@@ -169,42 +339,53 @@ local function go(ws, change, src, target, into, cb)
       kind = 'integrate_preview',
       items = items,
     })
-    local ok = require('perforated.ui.prompt').confirm(
-      ('Integrate CL %s (%d file(s)) from %s into %s?'):format(
-        change,
-        #items,
-        target:match('^%-b') and (src .. '/...') or (args[2]:gsub('@=.*$', '')),
-        target
-      ),
-      '&Integrate\n&Cancel',
-      2
-    ) == 1
-    if not ok then
-      return cb(false)
-    end
-    local opts = { busy = ('Merging CL %s…'):format(change), effect = 'opened for integrate' }
-    title = ('integrate CL %s'):format(change)
-    cmd = vim.list_extend(vim.list_extend({ 'integrate' }, cl_args), args)
-    jobs.run(ws, title, cmd, opts, function(done)
-      if done.stopped then
-        require('perforated.checkout').changed(ws)
-        return cb(false)
-      end
-      local targets = {}
-      for _, r in ipairs(done.records) do
-        if r.clientFile then
-          targets[#targets + 1] = r.clientFile
+    local question = ('Integrate CL %s (%d file(s)) from %s into %s?'):format(
+      change,
+      #items,
+      target:match('^%-b') and (src .. '/...') or (args[2]:gsub('@=.*$', '')),
+      target
+    )
+    local function integrate_now()
+      local opts = { busy = ('Merging CL %s…'):format(change), effect = 'opened for integrate' }
+      title = ('integrate CL %s'):format(change)
+      cmd = vim.list_extend(vim.list_extend({ 'integrate' }, cl_args), args)
+      jobs.run(ws, title, cmd, opts, function(done)
+        if done.stopped then
+          require('perforated.checkout').changed(ws)
+          return cb(false)
         end
-      end
-      if #done.errors > 0 and #targets == 0 then
-        notify('integrate failed: ' .. done.errors[1], vim.log.levels.ERROR)
-        return cb(false)
-      end
-      notify(('integrated %d file(s) from CL %s; resolving…'):format(#targets, change))
-      require('perforated.checkout').changed(ws)
-      require('perforated.resolve').run(ws, targets, function()
-        cb(true)
+        local targets = {}
+        for _, r in ipairs(done.records) do
+          if r.clientFile then
+            targets[#targets + 1] = r.clientFile
+          end
+        end
+        if #done.errors > 0 and #targets == 0 then
+          notify('integrate failed: ' .. done.errors[1], vim.log.levels.ERROR)
+          return cb(false)
+        end
+        notify(('integrated %d file(s) from CL %s; resolving…'):format(#targets, change))
+        require('perforated.checkout').changed(ws)
+        require('perforated.resolve').run(ws, targets, function()
+          cb(true)
+        end)
       end)
+    end
+    M._stale(ws, res.records, function(stale)
+      local choice = M._ask(ws, question, stale)
+      if choice == 'integrate' then
+        return integrate_now()
+      elseif choice == 'sync_files' or choice == 'sync_workspace' then
+        return sync_first(ws, stale, choice == 'sync_workspace', function(ok)
+          if not ok then
+            return cb(false)
+          end
+          -- Again from the preview: the sync can change what the integrate does; the
+          -- confirmation comes again.
+          go(ws, change, src, target, into, cb)
+        end)
+      end
+      cb(false)
     end)
   end)
 end
