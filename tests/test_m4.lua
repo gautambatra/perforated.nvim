@@ -1811,6 +1811,123 @@ T['m4']['integrate: into a virtual stream: the target is where its files are'] =
   H.eq(table.concat(vim.fn.readfile(v2 .. '/app/src/x.txt'), '\n'), 'fix')
 end
 
+T['m4']['integrate: three changelists one after another, between virtual streams'] = function()
+  setup()
+  -- //sd/main → //sd/dev; virtual //sd/vmain (of main) and //sd/vdev (of dev). C1..C3 are
+  -- submitted in vmain (their files are main's) and integrated into a vdev workspace one after
+  -- another, into one pending changelist, then submitted: as if merged in that order.
+  server:p4(
+    { 'depot', '-i' },
+    { stdin = 'Depot: sd\nType: stream\nStreamDepth: //sd/1\nMap: sd/...\n' }
+  )
+  local function stream(name, typ, parent)
+    local o = { 'stream', '-o', '-t', typ }
+    if parent then
+      vim.list_extend(o, { '-P', parent })
+    end
+    server:p4({ 'stream', '-i' }, { stdin = server:p4(vim.list_extend(o, { name })).stdout })
+  end
+  local function stream_client(name, dir, st)
+    vim.fn.mkdir(dir, 'p')
+    local spec = server:p4({ 'client', '-o', '-S', st, name }).stdout
+    server:p4({ 'client', '-i' }, { stdin = (spec:gsub('\nRoot:[^\n]*', '\nRoot:\t' .. dir)) })
+  end
+  local function lines(f)
+    local out = {}
+    for i = 1, 10 do
+      out[i] = ('%s line %d'):format(f, i)
+    end
+    return out
+  end
+  stream('//sd/main', 'mainline')
+  local main = server.dir .. '/smain'
+  stream_client('main_ws', main, '//sd/main')
+  local init = {}
+  for i = 1, 6 do
+    init['src/f' .. i .. '.txt'] = table.concat(lines('f' .. i), '\n') .. '\n'
+  end
+  server:submit_files('main_ws', main, init, 'init')
+  stream('//sd/dev', 'development', '//sd/main')
+  server:p4({ 'populate', '-S', '//sd/dev', '-r', '-d', 'br' }, { client = 'main_ws' })
+  stream('//sd/vmain', 'virtual', '//sd/main')
+  stream('//sd/vdev', 'virtual', '//sd/dev')
+  -- dev's own work: line 10 of f1 and f5
+  local dev = server.dir .. '/sdev'
+  stream_client('dev_ws', dev, '//sd/dev')
+  local function on(client, dir)
+    return { client = client, cwd = dir }
+  end
+  server:p4({ 'sync', '-q' }, on('dev_ws', dev))
+  local function change(client, dir, files, line, text, desc)
+    for _, f in ipairs(files) do
+      local path = dir .. '/src/' .. f .. '.txt'
+      server:p4({ 'edit', path }, on(client, dir))
+      local l = vim.fn.readfile(path)
+      l[line] = text
+      vim.fn.writefile(l, path)
+    end
+    if desc then
+      server:p4({ 'submit', '-d', desc }, on(client, dir))
+      return server:p4({ 'changes', '-m1', '-c', client }).stdout:match('Change (%d+)')
+    end
+  end
+  change('dev_ws', dev, { 'f1', 'f5' }, 10, 'dev10', 'dev work')
+  local vm = server.dir .. '/svmain'
+  stream_client('vmain_ws', vm, '//sd/vmain')
+  server:p4({ 'sync', '-q' }, on('vmain_ws', vm))
+  local c1 = change('vmain_ws', vm, { 'f1', 'f2', 'f3', 'f4' }, 1, 'C1', 'C1')
+  local c2 = change('vmain_ws', vm, { 'f1', 'f2', 'f5' }, 2, 'C2', 'C2')
+  change('vmain_ws', vm, { 'f1', 'f2', 'f5', 'f6' }, 3, 'C3')
+  vim.fn.writefile(lines('f7'), vm .. '/src/f7.txt')
+  server:p4({ 'add', vm .. '/src/f7.txt' }, on('vmain_ws', vm))
+  server:p4({ 'submit', '-d', 'C3' }, on('vmain_ws', vm))
+  local c3 = server:p4({ 'changes', '-m1', '-c', 'vmain_ws' }).stdout:match('Change (%d+)')
+  -- Neovim in a vdev workspace
+  local vd = server.dir .. '/svdev'
+  stream_client('vdev_ws', vd, '//sd/vdev')
+  server:p4({ 'sync', '-q' }, on('vdev_ws', vd))
+  server:p4config(vd, 'vdev_ws')
+  child.cmd('edit ' .. vd .. '/src/f1.txt')
+  wait([[(require('perforated.buffer').get() or {}).status == 'clean']])
+  child.lua([[_G.asked, _G.ws = {}, require('perforated').workspace()
+    require('perforated.ui.prompt').input = function(o, cb) cb(o.default) end
+    vim.ui.select = function(items, _, cb) cb(items[1]) end -- default changelist
+    require('perforated.ui.prompt').confirm = function(msg)
+      table.insert(_G.asked, (msg:match('^[^\n]*'))) return 1 end]])
+  H.stub_menu(child) -- resolve's result pop-ups
+  for _, c in ipairs({ c1, c2, c3 }) do
+    child.lua(
+      ([[_G.r = nil; require('perforated.integrate').run(_G.ws, %q, function(ok) _G.r = ok end)]]):format(
+        c
+      )
+    )
+    wait('_G.r ~= nil')
+    H.eq(child.lua_get('_G.r'), true)
+  end
+  H.eq(child.lua_get('_G.asked'), {
+    ('Integrate CL %s (4 file(s)) from //sd/main/... into //sd/dev/...?'):format(c1),
+    ('Integrate CL %s (3 file(s)) from //sd/main/... into //sd/dev/...?'):format(c2),
+    ('Integrate CL %s (5 file(s)) from //sd/main/... into //sd/dev/...?'):format(c3),
+  })
+  H.eq(server:p4({ '-ztag', 'fstat', '-Ru', '//sd/dev/...' }, on('vdev_ws', vd)).stdout, '')
+  server:p4({ 'submit', '-d', 'C1 C2 C3' }, on('vdev_ws', vd))
+  local function expect(f, set)
+    local want = lines(f)
+    for line, text in pairs(set) do
+      want[line] = text
+    end
+    local got = server:p4({ 'print', '-q', '//sd/dev/src/' .. f .. '.txt' }).stdout
+    H.eq({ f, vim.split(vim.trim(got), '\n') }, { f, want })
+  end
+  expect('f1', { 'C1', 'C2', 'C3', [10] = 'dev10' })
+  expect('f2', { 'C1', 'C2', 'C3' })
+  expect('f3', { 'C1' })
+  expect('f4', { 'C1' })
+  expect('f5', { [2] = 'C2', [3] = 'C3', [10] = 'dev10' })
+  expect('f6', { [3] = 'C3' })
+  expect('f7', {}) -- added in C3: branched
+end
+
 T['m4']['integrate: a conflict merged with the tool goes into the read-only file; submits'] = function()
   setup()
   p4({ 'integrate', '//depot/main/...', '//depot/rel/...' })
