@@ -355,11 +355,13 @@ end
 T['auth']['a login that waits for a browser sign-in is not cut off'] = function()
   local marker = H.tmp() .. '/logged-in'
   setup({
-    { match = '^login', sleep = 1.0, touch = marker, records = { { User = 'alice' } } },
+    { match = '^login', sleep = 2.5, touch = marker, records = { { User = 'alice' } } },
     { match = '^opened', unless = marker, records = AUTH_ERR },
     { match = '^opened', records = { { depotFile = '//depot/a.c' } } },
   })
-  config({ runner = { timeout = 300 } }) -- (far shorter than the sign-in)
+  -- Far shorter than the sign-in, and still enough for the plain `opened` calls on a loaded
+  -- machine (300 ms timed them out: the fake p4 took that long to start).
+  config({ runner = { timeout = 1000 } })
   track_busy()
   child.lua([[vim.fn.inputsecret = function() return 's3cret' end]])
   local r = run({ 'opened' })
