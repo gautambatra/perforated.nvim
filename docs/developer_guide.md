@@ -1619,7 +1619,11 @@ tool runs) and `report` shows the outcome in a centred `float.menu` that waits f
 
 #### `integrate.lua`
 Cherry-pick: the source is the changelist's common directory; the target is a path or
-`-b branch` (remembered per session; `default_target` offers the client's stream). For a path,
+`-b branch` (remembered per session; `default_target` offers the client's stream where its files
+are: one `where` of the source's directory in the client, its depot path less the client-relative
+tail, `mapped_root`. A virtual stream, any number of levels deep, maps its parent's files: its
+name isn't in the client view, "File(s) not in client view". Nothing mapped: the stream's name).
+For a path,
 `source_root(src, tgt)` cuts the source to the target's depth so relative paths line up
 (`//s1/app/src` into `//s2/...` integrates `//s1/...@=CL` → `//s2/...`; `@=CL` keeps it to the
 changelist's files), with `-F`: in a stream client p4 otherwise refuses any path integrate

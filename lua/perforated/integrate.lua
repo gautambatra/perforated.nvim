@@ -2,7 +2,8 @@
 ---
 ---   1. The source is the common directory of the changelist's files (`describe -s`).
 ---   2. The target is a path (`//depot/rel/...`) or a branch spec (`-b name`); the last
----      answer is remembered for the session. The first time, the client's stream is offered.
+---      answer is remembered for the session. The first time, the client's stream is offered,
+---      where its files are (a virtual stream's are its parent's: `default_target`).
 ---      Relative paths line up: the source is cut to the target's depth (`source_root`).
 ---   3. Preview (`integrate -n`) → confirmation → `integrate -c <target CL>` → resolve (clean
 ---      merges are accepted; conflicts go to the merge tool).
@@ -72,21 +73,50 @@ function M.source_root(src, tgt)
 end
 M._integ_args = integ_args
 
+--- Where this workspace keeps the files of its stream, from `where` rows of a path in the
+--- client: each row's depot path less its client-relative tail (`//s/b2/src/... //c/src/...`
+--- → `//s/b2`). A virtual stream's files are its parent's (any number of levels up), under
+--- another name than the stream's; one `where` finds them.
+---@param rows table[]  `where` records
+---@param client string
+---@return string?
+function M.mapped_root(rows, client)
+  local prefix = '//' .. client .. '/'
+  for _, r in ipairs(rows) do
+    local cf, df = r.clientFile, r.depotFile
+    if not r.unmap and cf and df and cf:sub(1, #prefix) == prefix then
+      local tail = cf:sub(#prefix) -- '/src/...'
+      if df:sub(-#tail) == tail and #df > #tail then
+        return df:sub(1, #df - #tail)
+      end
+    end
+  end
+end
+
 --- The target offered first: the last answer this session, else the client's stream
---- (`//stream2/...`; relative paths are matched, see `source_root`). Nothing when the client
---- isn't a stream client or the source is in its stream.
+--- (`//stream2/...`; relative paths are matched, see `source_root`) where the workspace keeps
+--- its files: the source's directory looked up in the client (one `where`), so a virtual
+--- stream's target is its files' (its parent's) path. The stream's name when the lookup maps
+--- nothing. Nothing when the client isn't a stream client or the source is in its stream.
 ---@param ws perforated.Workspace
 ---@param src string  source directory
----@return string
-function M.default_target(ws, src)
+---@param cb fun(target: string)
+function M.default_target(ws, src, cb)
   if ws.integrate_target then
-    return ws.integrate_target
+    return cb(ws.integrate_target)
   end
   local stream = ws.info and ws.info.clientStream
-  if not stream or stream == '' or M.source_root(src, stream) == stream then
-    return ''
+  local client = ws:client()
+  if not stream or stream == '' or not client then
+    return cb('')
   end
-  return stream .. '/...'
+  local root = M.source_root(src, stream)
+  local rel = src:sub(#root + 2) -- the source's directory inside its stream
+  local path = '//' .. client .. '/' .. (rel ~= '' and (rel .. '/') or '') .. '...'
+  ws:run({ 'where', path }, {}, function(res)
+    local target = M.mapped_root(res.records or {}, client) or stream
+    cb(M.source_root(src, target) == target and '' or (target .. '/...'))
+  end)
 end
 
 --- Preview, confirm, integrate, resolve.
@@ -243,36 +273,39 @@ function M.run(ws, change, cb)
       notify('could not find a common source directory for CL ' .. change, vim.log.levels.ERROR)
       return cb(false)
     end
-    require('perforated.ui.prompt').input({
-      prompt = ('Integrate CL %s from %s/... into (path or -b branch): '):format(change, src),
-      default = M.default_target(ws, src),
-    }, function(target)
-      if not target or vim.trim(target) == '' then
-        return cb(false)
-      end
-      target = vim.trim(target)
-      ws.integrate_target = target
-      require('perforated.checkout_prompt').pick_change(ws, function(into, _, created)
-        if not into then
+    local function ask(default)
+      require('perforated.ui.prompt').input({
+        prompt = ('Integrate CL %s from %s/... into (path or -b branch): '):format(change, src),
+        default = default,
+      }, function(target)
+        if not target or vim.trim(target) == '' then
           return cb(false)
         end
-        go(ws, change, src, target, into, function(ok)
-          if not ok and created then
-            -- Made for this integrate, which didn't happen (cancelled at the preview, nothing
-            -- to integrate, failed): don't leave an empty changelist behind.
-            ws:run({ 'change', '-d', into }, {}, function()
-              require('perforated.checkout').changed(ws)
-              cb(false)
-            end)
-            return
+        target = vim.trim(target)
+        ws.integrate_target = target
+        require('perforated.checkout_prompt').pick_change(ws, function(into, _, created)
+          if not into then
+            return cb(false)
           end
-          cb(ok)
-        end)
-      end, {
-        title = 'Open the integrated files in',
-        copy_desc = { change = change, desc = d.rec.desc or '' },
-      })
-    end)
+          go(ws, change, src, target, into, function(ok)
+            if not ok and created then
+              -- Made for this integrate, which didn't happen (cancelled at the preview, nothing
+              -- to integrate, failed): don't leave an empty changelist behind.
+              ws:run({ 'change', '-d', into }, {}, function()
+                require('perforated.checkout').changed(ws)
+                cb(false)
+              end)
+              return
+            end
+            cb(ok)
+          end)
+        end, {
+          title = 'Open the integrated files in',
+          copy_desc = { change = change, desc = d.rec.desc or '' },
+        })
+      end)
+    end
+    M.default_target(ws, src, ask)
   end)
 end
 

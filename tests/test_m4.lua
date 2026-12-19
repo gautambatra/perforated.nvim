@@ -1616,6 +1616,11 @@ T['m4']['integrate: the target defaults to the client stream; relative paths lin
   H.write(root .. '/s1/app/src/util/y.txt', 'fix\n')
   p4({ 'submit', '-d', 'fix in s1' })
   local fix = server:p4({ 'changes', '-m1', '//depot/s1/...' }).stdout:match('Change (%d+)')
+  -- The workspace as a client of stream s2: its root holds s2's files.
+  local spec =
+    p4({ 'client', '-o' }):gsub('\nView:.*$', '\nView:\n\t//depot/s2/... //alice_ws/...\n')
+  server:p4({ 'client', '-i' }, { stdin = spec })
+  p4({ 'sync', '-q' })
   child.lua([[_G.defaults = {}
     require('perforated.ui.prompt').input = function(o, cb)
       table.insert(_G.defaults, o.default) cb(o.default) end
@@ -1637,32 +1642,52 @@ T['m4']['integrate: the target defaults to the client stream; relative paths lin
   H.eq(o['//depot/s2/app/src/core/x.txt'].action, 'integrate')
   H.eq(o['//depot/s2/app/src/util/y.txt'].action, 'integrate')
   H.eq(o['//depot/s2/top.txt'], nil)
-  H.eq(table.concat(vim.fn.readfile(root .. '/s2/app/src/core/x.txt'), '\n'), 'fix')
+  H.eq(table.concat(vim.fn.readfile(root .. '/app/src/core/x.txt'), '\n'), 'fix')
 
   -- No default: not a stream client, or the source is in the client's stream.
   local function default_for(stream, src)
-    return child.lua_get(([[(function()
+    child.lua(([[_G.dt = nil
       local ws = _G.ws
       ws.info.clientStream, ws.integrate_target = %s, nil
-      return require('perforated.integrate').default_target(ws, %q)
-    end)()]]):format(stream and ('%q'):format(stream) or 'nil', src))
+      require('perforated.integrate').default_target(ws, %q, function(t) _G.dt = t end)
+    ]]):format(stream and ('%q'):format(stream) or 'nil', src))
+    wait('_G.dt ~= nil')
+    return child.lua_get('_G.dt')
   end
   H.eq(default_for(nil, '//depot/s1/app'), '')
-  H.eq(default_for('//depot/s1', '//depot/s1/app'), '')
+  H.eq(default_for('//depot/s2', '//depot/s2/app'), '')
   H.eq(default_for('//depot/s2', '//depot/s1'), '//depot/s2/...') -- the stream root itself
   -- a target as deep as the source: as it is; a shallower one: the source cut to its depth
-  local function root(src, tgt)
+  local function root_of(src, tgt)
     return child.lua_get(([[require('perforated.integrate').source_root(%q, %q)]]):format(src, tgt))
   end
-  H.eq(root('//depot/s1/app/src', '//depot/s2/app/src'), '//depot/s1/app/src')
-  H.eq(root('//depot/s1/app/src', '//depot/s2'), '//depot/s1')
-  H.eq(root('//depot/s1', '//depot/s2/app'), '//depot/s1')
-  -- the last answer wins over the stream
-  child.lua([[_G.ws.integrate_target = '//depot/rel/...']])
+  H.eq(root_of('//depot/s1/app/src', '//depot/s2/app/src'), '//depot/s1/app/src')
+  H.eq(root_of('//depot/s1/app/src', '//depot/s2'), '//depot/s1')
+  H.eq(root_of('//depot/s1', '//depot/s2/app'), '//depot/s1')
+  -- where the files are, from `where` rows: an excluded row skipped; a filtered view's row
+  -- (src/...) less its tail; nothing mapped: nil (the stream's name is offered)
+  local function mapped(rows)
+    return child.lua_get(
+      ([[require('perforated.integrate').mapped_root(vim.json.decode(%q), 'c')]]):format(
+        vim.json.encode(rows)
+      )
+    )
+  end
   H.eq(
-    child.lua_get([[require('perforated.integrate').default_target(_G.ws, '//depot/s1/app')]]),
-    '//depot/rel/...'
+    mapped({
+      { depotFile = '//s/b2/src/x/...', clientFile = '//c/src/x/...', unmap = '' },
+      { depotFile = '//s/b2/src/...', clientFile = '//c/src/...' },
+    }),
+    '//s/b2'
   )
+  H.eq(mapped({ { depotFile = '//s/b2/...', clientFile = '//c/...' } }), '//s/b2')
+  H.eq(mapped({}), vim.NIL)
+  -- the last answer wins over the stream
+  child.lua(
+    [[_G.dt = nil; _G.ws.integrate_target = '//depot/rel/...'
+    require('perforated.integrate').default_target(_G.ws, '//depot/s1/app', function(t) _G.dt = t end)]]
+  )
+  H.eq(child.lua_get('_G.dt'), '//depot/rel/...')
 end
 
 T['m4']['integrate: between streams, in a stream client (-F)'] = function()
@@ -1724,6 +1749,64 @@ T['m4']['integrate: between streams, in a stream client (-F)'] = function()
   local o = server:p4({ '-ztag', 'opened' }, { client = 'dev2_ws', cwd = dev2 }).stdout
   H.neq(o:find('depotFile //sd/dev2/app/src/x.txt', 1, true), nil)
   H.eq(table.concat(vim.fn.readfile(dev2 .. '/app/src/x.txt'), '\n'), 'fix')
+end
+
+T['m4']['integrate: into a virtual stream: the target is where its files are'] = function()
+  setup()
+  -- //sd/main → //sd/dev (development) → //sd/v1 → //sd/v2 (virtual, two levels): a v2
+  -- workspace's files are dev's, under //sd/dev, not //sd/v2.
+  server:p4(
+    { 'depot', '-i' },
+    { stdin = 'Depot: sd\nType: stream\nStreamDepth: //sd/1\nMap: sd/...\n' }
+  )
+  local function stream(name, typ, parent)
+    local o = { 'stream', '-o', '-t', typ }
+    if parent then
+      vim.list_extend(o, { '-P', parent })
+    end
+    server:p4({ 'stream', '-i' }, { stdin = server:p4(vim.list_extend(o, { name })).stdout })
+  end
+  local function stream_client(name, dir, s)
+    vim.fn.mkdir(dir, 'p')
+    local spec = server:p4({ 'client', '-o', '-S', s, name }).stdout
+    server:p4({ 'client', '-i' }, { stdin = (spec:gsub('\nRoot:[^\n]*', '\nRoot:\t' .. dir)) })
+  end
+  stream('//sd/main', 'mainline')
+  local main = server.dir .. '/smain'
+  stream_client('main_ws', main, '//sd/main')
+  server:submit_files('main_ws', main, { ['app/src/x.txt'] = 'v1\n' }, 'init')
+  stream('//sd/dev', 'development', '//sd/main')
+  server:p4({ 'populate', '-S', '//sd/dev', '-r', '-d', 'br' }, { client = 'main_ws' })
+  stream('//sd/v1', 'virtual', '//sd/dev')
+  stream('//sd/v2', 'virtual', '//sd/v1')
+  server:p4({ 'edit', main .. '/app/src/x.txt' }, { client = 'main_ws', cwd = main })
+  H.write(main .. '/app/src/x.txt', 'fix\n')
+  server:p4({ 'submit', '-d', 'fix on main' }, { client = 'main_ws', cwd = main })
+  local fix = server:p4({ 'changes', '-m1', '//sd/main/...' }).stdout:match('Change (%d+)')
+  -- Neovim in a v2 workspace
+  local v2 = server.dir .. '/sv2'
+  stream_client('v2_ws', v2, '//sd/v2')
+  server:p4({ 'sync', '-q' }, { client = 'v2_ws', cwd = v2 })
+  server:p4config(v2, 'v2_ws')
+  child.cmd('edit ' .. v2 .. '/app/src/x.txt')
+  wait([[(require('perforated.buffer').get() or {}).status == 'clean']])
+  child.lua([[_G.defaults = {}
+    require('perforated.ui.prompt').input = function(o, cb)
+      table.insert(_G.defaults, o.default) cb(o.default) end
+    vim.ui.select = function(items, _, cb) cb(items[1]) end -- default changelist
+  ]])
+  H.stub_menu(child) -- resolve's result pop-up
+  child.lua(
+    ([[require('perforated.integrate').run(require('perforated').workspace(), %q, function(ok) _G.r = ok end)]]):format(
+      fix
+    )
+  )
+  wait('_G.r ~= nil')
+  H.eq(child.lua_get('_G.defaults'), { '//sd/dev/...' })
+  H.eq(child.lua_get('_G.r'), true)
+  local o = server:p4({ '-ztag', 'opened' }, { client = 'v2_ws', cwd = v2 }).stdout
+  H.neq(o:find('depotFile //sd/dev/app/src/x.txt', 1, true), nil)
+  H.eq(table.concat(vim.fn.readfile(v2 .. '/app/src/x.txt'), '\n'), 'fix')
 end
 
 T['m4']['integrate: a conflict merged with the tool goes into the read-only file; submits'] = function()

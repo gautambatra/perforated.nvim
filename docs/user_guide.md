@@ -720,7 +720,8 @@ list, where `R` resumes. If p4 can't say which files are still unresolved after 
 
 1. **Target.** The source is the changelist's common directory. You give the target as a path
    (`//depot/rel/...`) or a branch spec (`-b name`), remembered for the session. In a stream
-   workspace, your stream is offered. Relative paths line up: a change under
+   workspace, your stream is offered, by where its files are: a virtual stream's files are its
+   parent's (however many levels up), so that path is offered. Relative paths line up: a change under
    `//stream1/app/src` integrated into `//stream2/...` lands in `//stream2/app/src`. Any two
    streams work, not just parent and child.
 2. **Changelist.** Pick where the files go: the default changelist, a pending one, a new one,
