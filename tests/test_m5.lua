@@ -616,7 +616,14 @@ T['timelapse fake']['closing the tab while it loads stops the annotate'] = funct
     ),
     true
   )
-  vim.uv.sleep(300) -- the annotate is running
+  -- The annotate is running: the fake p4 logs a command before it hangs (not a fixed sleep,
+  -- which a loaded machine outran: the filelog was still the running job).
+  H.eq(
+    vim.wait(5000, function()
+      return #H.calls_matching(child.fake.log, 'annotate') > 0
+    end, 20),
+    true
+  )
   child.cmd('bwipeout!')
   H.eq(H.wait(child, [[require('perforated.core.queue').global().running == 0]], 5000), true)
   H.eq(
