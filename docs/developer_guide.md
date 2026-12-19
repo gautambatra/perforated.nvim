@@ -551,6 +551,7 @@ lua/perforated/
     view.lua                 side-by-side diff tab, $P4DIFF launcher, revision specs
     tab.lua                  multi-file diff tab with a file panel
     look.lua                 colours of diff windows (diff.colors / diff.syntax), per window
+    count.lua                the number of changes and the cursor's, in a diff's right header
   same.lua                   "are these sides identical?" (digests / diff -sr / diff -sl / content)
   load.lua                   loads workspace files; load errors are warnings when the file loaded
   revs.lua                   helpers for comparison sides (spec / path / empty)
@@ -1390,8 +1391,9 @@ into `{ type, a_start, a_count, b_start, b_count }`, `summary` (added/changed/re
 `prev`; `pair(ws, left, right)` opens a native side-by-side diff in a tab (`q` or `:q` in either
 side closes the whole tab; fires `User PerforatedDiffOpen/Close`). Every diff window gets a
 winbar header from `side_label` (a side's optional `label`, else derived: `@=N (shelved)`,
-`(workspace)`); `clear_header` drops it before the window shows another buffer or closes,
-because Neovim remembers window-local options per buffer and the user's file would keep it.
+`(workspace)`), set through `diff/count.lua`, which adds the change count; `clear_header` drops
+it (and stops the count) before the window shows another buffer or closes, because Neovim
+remembers window-local options per buffer and the user's file would keep it.
 `change_keys(tab, buf)` maps `Ctrl+1` / `Ctrl+2` (`[c` / `]c`) in a diff side through
 `tab_key`, unless `keys.p4v = false`. `side_win(win)` hides a diff side's sign column (window-local; `clear_header` restores it
 with the winbar, before the window shows another buffer or closes). `align(ref, other,
@@ -1408,6 +1410,24 @@ for the mouse wheel's. `pair` refreshes on `<F5>`; `info.left` says what its lef
 user's own file there and does its usual job everywhere else; `external` launches the user's `$P4DIFF` with their
 environment (a terminal tab for terminal tools, detached for GUI tools). Identical sides give
 a message instead (`same.lua`).
+
+#### `diff/count.lua`
+The number of changes in a diff and the cursor's, at the right of the right side's header:
+`change 2 of 5`, `after change 2 of 5`, `5 changes`, `no changes`. `attach(win, base, opts)`
+sets the header `base` and counts; `opts.quiet` (the left side: `header(…, left = true)`) counts
+without showing it, since the sides move together. The label is worked out in the side with the
+cursor: the two number the same place differently where one has lines the other hasn't.
+`detach(win)` stops (from `clear_header`). Users: `diff/view.lua`'s `header` (single diffs and
+the diff tab's sides) and time-lapse's incremental diff (`◆`, its only header).
+`blocks(win)` finds where changes start by running `]c` in the window from line 1 (its view
+restored, `cursorbind`/`scrollbind` off meanwhile so the other side doesn't follow), then where
+each ends with `diff_hlID`; lines only the other side has after the last line (`diff_filler`)
+are a change at the last line. It costs about the changes, not the file's length (a line-by-line
+walk took 56 ms on 20k lines). A count runs on `DiffUpdated` (diff opened, a revision arrived, an
+edit, `<F5>`), once per burst and 300 ms later in Insert mode; `CursorMoved` and `WinEnter`
+only look the line up among the blocks (`label`, a binary search) and set the winbar when its
+text changes. The blocks and the shown text live in window variables (`w:perforated_count_*`).
+Budget: `make bench` "diff count".
 
 #### `diff/tab.lua`
 `M.open` makes the tab's snapshot before the identical-files check (a refresh renews the open

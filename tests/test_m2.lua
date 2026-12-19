@@ -2205,10 +2205,20 @@ T['client view']['diffs: no gutter signs; they open at the top, sides in line'] 
   at(1) -- (still, once drawn)
   local s = state()
   H.eq({ s[1][4], s[2][4] }, { 'no', 'no' })
+  -- the right header counts the changes, and says which one the cursor is on (one count)
+  local function counted(text)
+    wait(([=[(function()
+      local s = %s
+      return #s == 2 and vim.wo[s[2]].winbar:find(%q, 1, true) ~= nil
+        and not vim.wo[s[1]].winbar:find('change', 1, true)
+    end)()]=]):format(sides, text))
+  end
+  counted('1 change')
   -- away and back: as it was left; refreshed: the top again
   child.type_keys('<CR>')
   child.type_keys('40G')
   at(40)
+  counted('change 1 of 1')
   child.type_keys('<Tab>')
   wait([[vim.fs.basename(vim.api.nvim_buf_get_name(0)) ~= 'm.txt']])
   H.eq(child.api.nvim_win_get_cursor(0)[1], 1)
@@ -2216,6 +2226,7 @@ T['client view']['diffs: no gutter signs; they open at the top, sides in line'] 
   at(40)
   vim.uv.sleep(200)
   at(40)
+  counted('change 1 of 1')
   child.type_keys('<F5>')
   at(1)
   child.type_keys('q')
@@ -2246,6 +2257,9 @@ T['client view']['diffs: no gutter signs; they open at the top, sides in line'] 
   child.type_keys('<F5>')
   at(1)
   H.eq(child.api.nvim_buf_get_lines(0, 1, 2, false), { 'm changed elsewhere' })
+  counted('2 changes') -- the file's new change counted too
+  child.type_keys('G')
+  counted('after change 2 of 2')
   child.type_keys('q')
   wait([[#vim.api.nvim_list_tabpages() == 1]])
   H.eq(child.api.nvim_win_get_cursor(0)[1], 55)
@@ -2264,6 +2278,9 @@ T['client view']['a single diff: <F5> follows the have revision; lines above lin
   -- the left side has no "mine" lines: two filler lines above its line 1, in view
   wait([[vim.api.nvim_win_call(vim.fn.win_getid(1), vim.fn.winsaveview).topfill == 2]])
   H.eq(child.fn.line('w0'), 1)
+  -- the two lines are a change, the cursor on it (line 1 of both sides)
+  wait([[vim.wo.winbar:find('change 1 of 1', 1, true) ~= nil
+    and not vim.wo[vim.fn.win_getid(1)].winbar:find('change', 1, true)]])
   -- synced meanwhile: the new have revision
   server:p4({ 'sync', root .. '/c.txt' }, { client = 'alice_ws', cwd = root })
   child.cmd('P4 refresh')

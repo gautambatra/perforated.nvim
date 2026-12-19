@@ -607,6 +607,49 @@ do
   record('sync: Lua heap held, 100k files', ms[3], 'MB', 20)
 end
 
+-- 12. Diff change count (diff/count.lua): the changes of a 20k-line diff with 100 changes, counted
+--     after each diff update (`]c` from change to change: about the changes, not the length).
+--     Folds closed (as a diff opens), and every fold open.
+do
+  local c = H.child()
+  local ms = c.lua([[
+    local a, b = {}, {}
+    for i = 1, 20000 do
+      a[i] = 'line ' .. i
+      b[i] = i % 200 == 0 and ('changed ' .. i) or a[i]
+    end
+    local function buf(lines)
+      local x = vim.api.nvim_create_buf(false, true)
+      vim.api.nvim_buf_set_lines(x, 0, -1, false, lines)
+      return x
+    end
+    vim.api.nvim_win_set_buf(0, buf(a))
+    vim.cmd('diffthis')
+    vim.cmd('vsplit')
+    vim.api.nvim_win_set_buf(0, buf(b))
+    vim.cmd('diffthis')
+    local win = vim.api.nvim_get_current_win()
+    local count = require('perforated.diff.count')
+    local function best()
+      local m, n = math.huge, 0
+      for _ = 1, 5 do
+        local t = vim.uv.hrtime()
+        n = #count.blocks(win)
+        m = math.min(m, (vim.uv.hrtime() - t) / 1e6)
+      end
+      return m, n
+    end
+    local folded, n1 = best()
+    vim.cmd('windo normal! zR')
+    local open, n2 = best()
+    return { folded, open, n1, n2 }
+  ]])
+  c.stop()
+  assert(ms[3] == 100 and ms[4] == 100, 'diff count: expected 100 changes')
+  record('diff count: 20k lines, 100 changes', ms[1], 'ms', 10)
+  record('diff count: same, every fold open', ms[2], 'ms', 10)
+end
+
 -- Report.
 local failed = false
 print(('%-40s %10s %10s'):format('metric', 'value', 'budget'))

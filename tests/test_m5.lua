@@ -221,8 +221,21 @@ T['timelapse']['slider: handles, clicks, diff and range modes'] = function()
   H.eq(table.concat(child.api.nvim_buf_get_lines(dbuf, 0, -1, false), '\n') .. '\n', contents[29])
   H.eq(child.lua_get('vim.wo[' .. V .. '.dwin].diff'), true)
   H.eq(child.wo.diff, true)
+  -- ◆'s header counts the changes, as `]c` sees them
+  local function counted(rev)
+    wait(([[(function()
+      local w = %s.dwin
+      local c = require('perforated.diff.count')
+      local want = c.label(c.blocks(w), vim.api.nvim_win_get_cursor(w)[1])
+      local bar = vim.wo[w].winbar
+      return bar:find('◆ #%d', 1, true) ~= nil and bar:find(want, 1, true) ~= nil
+        and want:find('change') ~= nil
+    end)()]]):format(V, rev))
+  end
+  counted(29)
   child.type_keys('[a') -- ◆ back to #28
   H.eq(table.concat(child.api.nvim_buf_get_lines(dbuf, 0, -1, false), '\n') .. '\n', contents[28])
+  counted(28)
   H.neq(info():find('Comparing: ◆ #28 (CL 28) → ● #30 (CL 30)', 1, true), nil)
   H.neq(slider_lines()[1]:find('◆', 1, true), nil)
   -- m: range — lines added after ◆ carry their revision at the end of the line

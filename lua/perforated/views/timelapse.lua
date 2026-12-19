@@ -343,11 +343,14 @@ function M.update_diff(view)
   end
   local r = tl.revs[view.a] or {}
   local t = tonumber(r.time)
-  vim.wo[view.dwin][0].winbar = (' ◆ #%d · CL %s · %s · %s'):format(
-    view.a,
-    r.change or '?',
-    r.user or '?',
-    t and os.date('%Y-%m-%d', t) or ''
+  require('perforated.diff.count').attach(
+    view.dwin,
+    (' ◆ #%d · CL %s · %s · %s'):format(
+      view.a,
+      r.change or '?',
+      r.user or '?',
+      t and os.date('%Y-%m-%d', t) or ''
+    )
   )
   pcall(vim.api.nvim_win_call, view.win, function()
     vim.cmd('diffupdate')

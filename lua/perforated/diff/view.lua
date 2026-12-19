@@ -251,7 +251,8 @@ end
 ---@param win integer
 ---@param ws perforated.Workspace
 ---@param side perforated.DiffSide
-function M.header(win, ws, side)
+---@param left boolean?  the left side: the change count shows in the right side's header only
+function M.header(win, ws, side, left)
   if not vim.api.nvim_win_is_valid(win) then
     return
   end
@@ -259,9 +260,11 @@ function M.header(win, ws, side)
   local function esc(str)
     return (str:gsub('%%', '%%%%'))
   end
-  vim.wo[win][0].winbar = ('%%#PerforatedDiffHeader# %s %%#PerforatedDiffHeaderKind#%s%%*'):format(
-    esc(path),
-    esc(what)
+  -- (The number of changes and the cursor's goes at its right: diff/count.lua.)
+  require('perforated.diff.count').attach(
+    win,
+    ('%%#PerforatedDiffHeader# %s %%#PerforatedDiffHeaderKind#%s%%*'):format(esc(path), esc(what)),
+    { quiet = left }
   )
 end
 
@@ -310,6 +313,7 @@ end
 --- the user's file must not take them along.
 ---@param win integer
 function M.clear_header(win)
+  require('perforated.diff.count').detach(win)
   if vim.api.nvim_win_is_valid(win) then
     pcall(vim.api.nvim_win_call, win, function()
       vim.cmd('set winbar< signcolumn<')
@@ -535,7 +539,7 @@ function M.pair(ws, left, right, info)
     M.align(rwin, lwin)
   end)
 
-  M.header(lwin, ws, left)
+  M.header(lwin, ws, left, true)
   M.header(rwin, ws, right)
   M.side_win(lwin)
   M.side_win(rwin)
@@ -600,7 +604,7 @@ function M.pair(ws, left, right, info)
       M.tab_keys_drop(tab, { from[1] })
       M.diffthis({ lwin, rwin })
       require('perforated.diff.look').apply({ [lwin] = 'code', [rwin] = 'code' })
-      M.header(lwin, ws, left)
+      M.header(lwin, ws, left, true)
       M.side_win(lwin)
       data.bufs.left, data.spec = lbuf, left.spec
       keys(lbuf)

@@ -553,7 +553,7 @@ open_tab = function(ws, title, entries, listed, focus, reload, snapshot)
       local w, b, sd = pair[1], pair[2], pair[3]
       if vim.api.nvim_win_is_valid(w) then
         vim.api.nvim_win_set_buf(w, b)
-        dv.header(w, ws, sd)
+        dv.header(w, ws, sd, w == lwin)
         dv.side_win(w)
         if not keyed[b] then
           keyed[b] = true

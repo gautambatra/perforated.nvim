@@ -395,7 +395,11 @@ Neovim's diff mode (`]c`, `do`, `dp` all work).
 - `<F5>` in either side refreshes it: your file as it is on disk, a shelved or `#head` revision
   read again, and the have revision if you've synced since. It starts at the top again.
 - Each side has a header naming the file and what it is: `#4 (have)`, `@=123 (shelved)`,
-  `(workspace)`.
+  `(workspace)`. The right side's header also counts the changes and says where the cursor is,
+  in either side: `change 2 of 5` on one, `after change 2 of 5` between two, `5 changes` above
+  the first, `no changes` when the sides are the same. A change is what `]c` stops at: lines
+  changed or added together, or lines only the other side has. The count follows your edits
+  (once you pause typing) and `<F5>`.
 - `q` in either side, or `:q`, closes the whole tab. (In your own file, `q` only does this
   inside the diff tab.)
 - The mouse wheel over either side scrolls both, whichever window has focus.
@@ -568,7 +572,8 @@ instantly.
 
 **Modes** (`m` cycles): *single* (the default), *incremental diff* and *range*. The two
 comparison modes add a second handle, `◆`, for the older revision you compare against.
-*Incremental diff* shows `◆` in a window on the left, diffed against `●`. *Range* shows `●`
+*Incremental diff* shows `◆` in a window on the left, diffed against `●`; its header counts
+the changes between them, as a diff's does. *Range* shows `●`
 with every line added since `◆` highlighted (tagged with the revision that added it) and
 every line deleted since `◆` shown where it was. `h` / `l` move `●`, `[a` / `]a` move `◆`,
 and the info panel says which mode you're in.
