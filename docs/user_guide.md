@@ -875,7 +875,8 @@ column until you sync.
 | `:P4 hunks` | Every hunk across all opened files |
 | `:P4 hunks %` | Hunks of the current file, in the location list |
 
-- `<F5>` re-runs the query (`gr` still works) and `d` diffs the entry under the cursor.
+- `<F5>` re-runs the query (`gr` still works) and `d` diffs the entry under the cursor. `r`
+  reverts the entry (after asking; `x` still works) and `gm` moves it to another changelist.
 - Files that need resolving end with "· R resolves": `R` resolves that file.
 - Lists of files to resolve keep up with you. Once a file is resolved (from the list, the
   client view, `:P4 resolve`) or reverted, its entry disappears; when none are left, the title

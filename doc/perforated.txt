@@ -400,7 +400,7 @@ Diff tab (D, :P4 diff -a)                               *perforated-diff-tab*
 
 Quickfix lists made by the plugin                          *perforated-quickfix*
 
-  d   diff the entry        x   revert        M   move to a changelist
+  d   diff the entry        r   revert        gm  move to a changelist
   R   resolve the entry     <F5>  refresh the list
 
 ==============================================================================

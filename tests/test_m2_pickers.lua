@@ -567,7 +567,7 @@ T['changes']['changelist pickers preview the K popup: description, files, shelf'
   child.type_keys('q')
 end
 
-T['changes']['quickfix window: x reverts and M moves the entry'] = function()
+T['changes']['quickfix window: r reverts (x still does) and gm moves the entry'] = function()
   server:p4({ 'edit', root .. '/a.txt', root .. '/b.txt' }, { client = 'alice_ws', cwd = root })
   server:p4(
     { 'change', '-i' },
@@ -584,11 +584,12 @@ T['changes']['quickfix window: x reverts and M moves the entry'] = function()
   child.api.nvim_win_set_cursor(0, { 3, 0 })
   child.type_keys('gm')
   child.api.nvim_win_set_cursor(0, { 2, 0 })
-  child.type_keys('x')
+  child.type_keys('r')
   H.eq(H.wait(child, 'false', 2000), false)
   local out = server:p4({ '-ztag', 'opened' }, { client = 'alice_ws', cwd = root }).stdout
   H.eq(out:find('//depot/a.txt', 1, true), nil)
   H.expect.no_equality(out:find('change 7', 1, true), nil)
+  H.eq(child.lua_get([[vim.fn.maparg('x', 'n', false, true).desc]]), 'perforated: revert entry')
 end
 
 return T

@@ -254,7 +254,8 @@ on_qf_buf = function(buf)
       or require('perforated.core.activation').for_dir(vim.fs.dirname(path))
     return ws, path, it
   end
-  map('x', function()
+  -- `r` reverts, as in every view; `x` (its old key) still works.
+  local function revert()
     local ws, path = entry_ws()
     if not ws then
       return require('perforated.ui.toast').notify('[perforated] no workspace file under cursor')
@@ -268,7 +269,10 @@ on_qf_buf = function(buf)
     then
       require('perforated.checkout').revert(ws, { path }, false, refresher(true))
     end
-  end, 'perforated: revert entry')
+  end
+  for _, lhs in ipairs({ 'r', 'x' }) do
+    map(lhs, revert, 'perforated: revert entry')
+  end
   map('gm', function()
     local ws, path = entry_ws()
     if not ws then
