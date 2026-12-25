@@ -305,8 +305,9 @@ File history (:P4 filelog)                                *perforated-history*
   o                 Open revision (read-only)
   t · <C-S-t>       Time-lapse
   b                 Annotate this revision
-  g@                Sync file to this revision
-  gs                Sync whole workspace to this CL
+  gs                Sync file to latest revision
+  g#                Sync file to this revision
+  g@                Sync whole workspace to this CL
   y                 Copy CL number
   gX                Copy Swarm URL
 

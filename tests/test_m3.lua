@@ -379,7 +379,7 @@ local function wait_have(rel, rev)
   H.eq({ ok, have(rel) }, { true, rev })
 end
 
-T['m3']['history: g@ syncs the file to the revision, gs the whole workspace to its CL'] = function()
+T['m3']['history: gs syncs the file to latest, g# to the revision, g@ the workspace to its CL'] = function()
   sync_stubs()
   child.cmd('P4 filelog')
   wait_text('#3')
@@ -388,19 +388,29 @@ T['m3']['history: g@ syncs the file to the revision, gs the whole workspace to i
     return vim.tbl_map(function(i) return (i.key or '') .. ' ' .. (i.label or '') end,
       keys.menu_items(view.actions, view.tree:node_at(), view.menu_layout))
   end)()]])
-  H.eq(vim.tbl_contains(labels, 'g@ Sync file to this revision'), true)
-  H.eq(vim.tbl_contains(labels, 'gs Sync whole workspace to this CL'), true)
+  H.eq(vim.tbl_contains(labels, 'gs Sync file to latest revision'), true)
+  H.eq(vim.tbl_contains(labels, 'g# Sync file to this revision'), true)
+  H.eq(vim.tbl_contains(labels, 'g@ Sync whole workspace to this CL'), true)
   goto_line('#2')
   child.lua('_G.answer = 3') -- Cancel
-  child.type_keys('gs')
+  child.type_keys('g@')
   wait('#_G.asked == 1')
   H.neq(child.lua_get('_G.asked[1]'):find('Sync the whole workspace to @2?', 1, true), nil)
   child.lua('_G.answer = 1')
   goto_line('#2')
-  child.type_keys('g@')
+  child.type_keys('g#')
   wait('#_G.asked == 2')
   H.neq(child.lua_get('_G.asked[2]'):find('a.txt#2?', 1, true), nil)
   wait_have('a.txt', '2')
+  wait([[#require('perforated.jobs').list() == 0]])
+  goto_line('#2')
+  child.type_keys('gs')
+  wait('#_G.asked == 3')
+  H.neq(
+    child.lua_get('_G.asked[3]'):find('Get the latest revision of //depot/a.txt?', 1, true),
+    nil
+  )
+  wait_have('a.txt', '3')
   wait([[#require('perforated.jobs').list() == 0]])
   -- a revision of the file it was branched from isn't one of this file's
   H.eq(
