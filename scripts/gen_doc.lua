@@ -192,7 +192,7 @@ add()
 add('Quickfix lists made by the plugin' .. (' '):rep(W - 33 - 19) .. '*perforated-quickfix*')
 add()
 add('  d   diff the entry        x   revert        M   move to a changelist')
-add('  R   resolve the entry     gr  refresh the list')
+add('  R   resolve the entry     <F5>  refresh the list')
 
 header('KEYMAPS FOR YOUR FILES', 'perforated-keymaps')
 wrap(

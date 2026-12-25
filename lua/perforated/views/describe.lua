@@ -451,6 +451,39 @@ local function actions(view)
       end,
     },
     {
+      -- As in the client view: a file of your own pending changelist, or (on the header) every
+      -- unchanged one. Workspace paths, so a buffer with unsaved edits is kept (checkout.revert).
+      id = 'revert_if_unchanged',
+      desc = 'Revert if unchanged (on the header: every unchanged file)',
+      keys = { 'gr' },
+      kinds = { describe_file = true, header = true },
+      multi = true,
+      when = function()
+        return ws.mode ~= 'connection'
+          and view.item.status == 'pending'
+          and view.item.client == ws:client()
+          and #view.data.files > 0
+      end,
+      run = function(_, ctx)
+        local files = {}
+        for _, n in ipairs(ctx.nodes) do
+          if n.kind == 'header' then
+            files = view.data.files
+            break
+          end
+          files[#files + 1] = n.item
+        end
+        require('perforated.checkout').revert(
+          ws,
+          vim.tbl_map(function(f)
+            return f.clientFile or f.depotFile
+          end, files),
+          true
+        )
+        view.tree.marks = {}
+      end,
+    },
+    {
       id = 'history',
       desc = 'File history',
       keys = { 'gh' }, -- as in the client view

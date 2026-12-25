@@ -502,6 +502,8 @@ changelist.
   `Q` sends the files to quickfix.
 - On the header or description, `i` edits the description and `dd` deletes the changelist (a
   pending one of yours). On a file, `d` still diffs at once.
+- On a pending changelist of yours in this workspace, `gr` reverts a file if it's unchanged; on
+  the header, every unchanged file, as in the client view. `<F5>` refreshes, as in every view.
 - Pending changelists work too: your pending files are diffed against the workspace.
 - **Shelves:** `d` compares a shelved file with its base, `w` with your workspace file and
   `gH` with the head revision. `w` on the Shelved line opens a diff tab of every shelved file
@@ -871,7 +873,7 @@ column until you sync.
 | `:P4 hunks` | Every hunk across all opened files |
 | `:P4 hunks %` | Hunks of the current file, in the location list |
 
-- `gr` re-runs the query and `d` diffs the entry under the cursor.
+- `<F5>` re-runs the query (`gr` still works) and `d` diffs the entry under the cursor.
 - Files that need resolving end with "· R resolves": `R` resolves that file.
 - Lists of files to resolve keep up with you. Once a file is resolved (from the list, the
   client view, `:P4 resolve`) or reverted, its entry disappears; when none are left, the title
@@ -990,7 +992,7 @@ the one that last changed the line, history, annotate, time-lapse.
   fails too.
   Commands that list things say why they couldn't instead of showing an empty result: `P`
   says "can't submit: Perforce server unreachable…" rather than "nothing to submit", and
-  `:P4 opened`, `:P4 status` and `:P4 hunks` (or `gr` in their list) warn and leave the list
+  `:P4 opened`, `:P4 status` and `:P4 hunks` (or `<F5>` in their list) warn and leave the list
   you had.
 - **`:P4 log`** lists every p4 command the plugin ran, with timings.
 

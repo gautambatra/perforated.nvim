@@ -261,7 +261,7 @@ Describe buffer (:P4 describe)                           *perforated-describe*
   l · <Tab>         Expand / toggle
   h · <S-Tab>       Collapse
   <CR>              Expand / collapse, else the action menu
-  gr · <F5>         Refresh
+  <F5>              Refresh
   q · <C-w>         Close
   ?                 Help
   . · <RightMouse>  Action menu
@@ -272,6 +272,7 @@ Describe buffer (:P4 describe)                           *perforated-describe*
   gH                Diff shelved vs head revision
   D                 Diff all files
   o                 Open file
+  gr                Revert if unchanged (on the header: every unchanged file)
   gh · <C-t>        File history
   t · <C-S-t>       Time-lapse
   b                 Annotate
@@ -292,7 +293,7 @@ File history (:P4 filelog)                                *perforated-history*
   l · <Tab>         Expand / toggle
   h · <S-Tab>       Collapse
   <CR>              Expand / collapse, else the action menu
-  gr · <F5>         Refresh
+  <F5>              Refresh
   q · <C-w>         Close
   ?                 Help
   . · <RightMouse>  Action menu
@@ -399,7 +400,7 @@ Diff tab (D, :P4 diff -a)                               *perforated-diff-tab*
 Quickfix lists made by the plugin                          *perforated-quickfix*
 
   d   diff the entry        x   revert        M   move to a changelist
-  R   resolve the entry     gr  refresh the list
+  R   resolve the entry     <F5>  refresh the list
 
 ==============================================================================
 KEYMAPS FOR YOUR FILES                                    *perforated-keymaps*

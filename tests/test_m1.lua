@@ -1266,8 +1266,12 @@ T['ops']['offline: :P4 opened and gr keep the list and say why'] = function()
   H.eq(H.wait_message(child, 'P4 opened · alice_ws: Perforce server unreachable'), true)
   H.eq(H.messages(child):find('nothing to show', 1, true), nil)
   H.eq(qf_count(), n)
-  -- `gr` in the list window: the same.
+  -- `<F5>` in the list window (and the old `gr`): the same.
   child.cmd('copen')
+  child.type_keys('<F5>')
+  vim.uv.sleep(300)
+  H.eq(qf_count(), n)
+  H.eq(child.lua_get([[vim.fn.maparg('<F5>', 'n', false, true).desc]]), 'perforated: refresh list')
   child.type_keys('gr')
   vim.uv.sleep(300)
   H.eq(qf_count(), n)

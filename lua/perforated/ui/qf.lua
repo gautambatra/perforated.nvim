@@ -226,9 +226,12 @@ on_qf_buf = function(buf)
   local function map(lhs, fn, desc)
     vim.keymap.set('n', lhs, fn, { buffer = buf, nowait = true, desc = desc })
   end
-  map('gr', function()
-    refresher()()
-  end, 'perforated: refresh list')
+  -- <F5> as in every view; `gr` (its old key) still works.
+  for _, lhs in ipairs({ '<F5>', 'gr' }) do
+    map(lhs, function()
+      refresher()()
+    end, 'perforated: refresh list')
+  end
   require('perforated.lookup').map(buf, nil)
   -- Opened-file lists: ● changed files stand out, unchanged ones (·) are dimmed.
   vim.api.nvim_buf_call(buf, function()

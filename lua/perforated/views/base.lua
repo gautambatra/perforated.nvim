@@ -132,8 +132,7 @@ function M.nav(view, title, opts)
     {
       id = 'refresh',
       desc = 'Refresh',
-      keys = { 'gr' },
-      p4v = { '<F5>' }, -- P4V's refresh key
+      keys = { '<F5>' }, -- P4V's refresh key, as in every view (`gr` is "revert if unchanged")
       nomenu = true,
       run = function()
         if view.refresh then

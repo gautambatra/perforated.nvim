@@ -219,6 +219,35 @@ T['m3']['<CR> as in the client view: history … more loads; describe: header me
   wait([[vim.fs.basename(vim.api.nvim_buf_get_name(0)) == 'b.txt']])
 end
 
+T['m3']['gr in describe reverts unchanged files; <F5> refreshes describe and history'] = function()
+  server:p4({ 'edit', '-c', '4', root .. '/a.txt' }, { client = 'alice_ws', cwd = root })
+  local function opened()
+    local out = server:p4({ 'opened' }, { client = 'alice_ws', cwd = root }).stdout
+    return { out:find('a.txt', 1, true) ~= nil, out:find('b.txt', 1, true) ~= nil }
+  end
+  H.eq(opened(), { true, true })
+  child.cmd('P4 describe 4')
+  wait_text('Files (2)')
+  local function map(lhs)
+    return child.lua_get(('vim.fn.maparg(%q, "n", false, true).desc or ""'):format(lhs))
+  end
+  H.eq(map('<F5>'), 'perforated: Refresh')
+  child.api.nvim_win_set_cursor(0, { 1, 0 })
+  child.type_keys('gr') -- the header: every unchanged file (a.txt), not the edited b.txt
+  H.eq(
+    vim.wait(10000, function()
+      return opened()[1] == false
+    end, 100),
+    true
+  )
+  H.eq(opened(), { false, true })
+  child.type_keys('q')
+  child.cmd('P4 filelog')
+  wait_text('#3')
+  H.eq(map('<F5>'), 'perforated: Refresh')
+  H.eq(map('gr'):find('perforated', 1, true), nil)
+end
+
 T['m3']['describe Q: files to quickfix (workspace paths when mapped)'] = function()
   child.cmd('P4 describe 1')
   wait_text('//depot/b.txt')
