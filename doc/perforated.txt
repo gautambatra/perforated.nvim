@@ -179,7 +179,7 @@ Client view (:P4)                                     *perforated-client-view*
   Move around
     l · <Tab>         Expand / toggle
     <CR>              Expand / collapse, else the action menu
-    h                 Collapse
+    h · <S-Tab>       Collapse
     ]]                Next section
     [[                Previous section
     g1 · <C-1>        Go to Pending
@@ -267,8 +267,8 @@ Describe buffer (:P4 describe)                           *perforated-describe*
   . · <RightMouse>  Action menu
   d · <C-d>         Diff
   d · <C-d>         Diff shelved vs base revision
-  w · gw            Diff shelved vs workspace file
-  w · gw            Diff every shelved file vs workspace
+  w                 Diff shelved vs workspace file
+  w                 Diff every shelved file vs workspace
   gH                Diff shelved vs head revision
   D                 Diff all files
   o                 Open file

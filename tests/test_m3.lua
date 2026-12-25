@@ -248,6 +248,25 @@ T['m3']['gr in describe reverts unchanged files; <F5> refreshes describe and his
   H.eq(map('gr'):find('perforated', 1, true), nil)
 end
 
+T['m3']['<S-Tab> collapses in the client view too; describe lists w, not gw'] = function()
+  local function map(lhs)
+    return child.lua_get(('vim.fn.maparg(%q, "n", false, true).desc or ""'):format(lhs))
+  end
+  child.cmd('P4')
+  wait([[vim.bo.filetype == 'perforated']])
+  H.eq(map('<S-Tab>'), 'perforated: Collapse')
+  child.cmd('P4 describe 4')
+  wait_text('Shelved (1)')
+  H.eq(map('gw'), 'perforated: Diff shelved vs workspace file') -- still works
+  child.type_keys('?')
+  wait(
+    [[table.concat(vim.api.nvim_buf_get_lines(0, 0, -1, false), '\n'):find('Collapse', 1, true) ~= nil]]
+  )
+  local help = text()
+  H.neq(help:find('w                 Diff shelved vs workspace file', 1, true), nil)
+  H.eq(help:find('gw', 1, true), nil)
+end
+
 T['m3']['describe Q: files to quickfix (workspace paths when mapped)'] = function()
   child.cmd('P4 describe 1')
   wait_text('//depot/b.txt')

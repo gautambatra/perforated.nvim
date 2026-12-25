@@ -369,7 +369,8 @@ local function actions(view)
     {
       id = 'diff_shelved_workspace',
       desc = 'Diff shelved vs workspace file',
-      keys = { 'w', 'gw' },
+      keys = { 'w' }, -- as in the client view
+      old = { 'gw' },
       kinds = { describe_shelved = true },
       run = function(items)
         local f = items[1]
@@ -384,7 +385,8 @@ local function actions(view)
     {
       id = 'diff_shelf_workspace',
       desc = 'Diff every shelved file vs workspace',
-      keys = { 'w', 'gw' },
+      keys = { 'w' }, -- as in the client view
+      old = { 'gw' },
       kinds = { section = true },
       when = function(_, node)
         return node.id == 'sec:shelved'

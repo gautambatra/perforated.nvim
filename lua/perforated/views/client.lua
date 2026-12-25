@@ -1369,7 +1369,7 @@ local function actions(view)
     {
       id = 'collapse',
       desc = 'Collapse',
-      keys = { 'h' },
+      keys = { 'h', '<S-Tab>' }, -- as in every view
       nomenu = true,
       run = function()
         view.tree:collapse_at_cursor()
