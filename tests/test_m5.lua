@@ -708,4 +708,31 @@ T['timelapse']['gd describes the changelist, as in every view; D does not'] = fu
   H.eq(map('D'):find('Describe', 1, true), nil)
 end
 
+T['timelapse']['<CR> describes the changelist that added the line, as annotate does'] = function()
+  local contents = setup()
+  child.cmd('P4 timelapse')
+  wait(INFO .. [[:find('f%.txt#30%f[%D]') ~= nil]])
+  child.lua(
+    [[require('perforated.views.describe').open = function(_, change) _G.described = change end]]
+  )
+  -- a line written by an older revision (one CL per revision here: #30 is CL 30)
+  local row, r
+  for i, l in ipairs(vim.split(contents[30], '\n')) do
+    local n = tonumber(l:match('^%a+ r(%d+)%.'))
+    if n and n < 30 then
+      row, r = i, n
+      break
+    end
+  end
+  H.neq(row, nil)
+  child.api.nvim_win_set_cursor(0, { row, 0 })
+  child.type_keys('<CR>')
+  wait('_G.described ~= nil')
+  H.eq(child.lua_get('_G.described'), tostring(r))
+  child.lua('_G.described = nil')
+  child.type_keys('gd') -- the shown revision's
+  wait('_G.described ~= nil')
+  H.eq(child.lua_get('_G.described'), '30')
+end
+
 return T

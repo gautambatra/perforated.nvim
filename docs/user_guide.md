@@ -581,7 +581,8 @@ instantly.
 - **The slider**, above the file, has a tick per revision, labelled with changelist numbers
   (`S` switches to revision numbers). `●` marks the shown revision; click the track to jump.
   `s` hides it (`timelapse.slider = false` starts without it).
-- **Other keys:** `d` diffs against the previous revision, `gd` describes the changelist, `K`
+- **Other keys:** `<CR>` describes the changelist that added the cursor's line, as in annotate.
+  `d` diffs against the previous revision, `gd` describes the shown revision's changelist, `K`
   shows it in a pop-up, `y` copies its number, `Q` lists the lines it added (location list),
   `a` toggles an age gutter, `b` annotates the revision, `gh` opens the history.
 

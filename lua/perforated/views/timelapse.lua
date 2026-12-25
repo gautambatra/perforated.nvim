@@ -620,6 +620,22 @@ local function actions(view)
       end,
     },
     {
+      -- As annotate's <CR>: the changelist that added the cursor's line (`tl.lo`), not the
+      -- shown revision's (`gd`).
+      id = 'describe_line',
+      desc = "Describe the line's changelist",
+      keys = { '<CR>' },
+      run = function()
+        local _, idx = engine.revision(view.tl, view.n)
+        local i = idx[vim.api.nvim_win_get_cursor(0)[1]]
+        local r = i and view.tl.revs[view.tl.lo[i]]
+        if not (r and r.change) then
+          return notify('no changelist for this line', vim.log.levels.INFO)
+        end
+        require('perforated.views.describe').open(ws, r.change)
+      end,
+    },
+    {
       id = 'view_change',
       desc = 'View changelist',
       keys = { 'K' },
