@@ -697,4 +697,15 @@ T['timelapse fake']['older revisions wait for the background part; the slider sa
   )
 end
 
+T['timelapse']['gd describes the changelist, as in every view; D does not'] = function()
+  setup()
+  child.cmd('P4 timelapse')
+  wait(INFO .. [[:find('f%.txt#30%f[%D]') ~= nil]])
+  local function map(lhs)
+    return child.lua_get(('vim.fn.maparg(%q, "n", false, true).desc or ""'):format(lhs))
+  end
+  H.eq(map('gd'), 'perforated: Describe changelist')
+  H.eq(map('D'):find('Describe', 1, true), nil)
+end
+
 return T

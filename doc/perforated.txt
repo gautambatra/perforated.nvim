@@ -344,7 +344,7 @@ Time-lapse (:P4 timelapse)                              *perforated-timelapse*
   r                 Go to revision (#N) or changelist (@CL)
   T                 Pick a revision by description
   d · <C-d>         Diff against the previous revision
-  D · gd            Describe changelist
+  gd                Describe changelist
   K                 View changelist
   y                 Copy CL number
   Q                 Lines added in this revision to the location list

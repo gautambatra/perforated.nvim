@@ -613,7 +613,7 @@ local function actions(view)
     {
       id = 'describe',
       desc = 'Describe changelist',
-      keys = { 'D', 'gd' },
+      keys = { 'gd' }, -- as in every view (`D` diffs all files elsewhere)
       footer = 6,
       run = function()
         require('perforated.views.describe').open(ws, rev().change)
