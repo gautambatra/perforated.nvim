@@ -177,7 +177,8 @@ remove them); `keys.p4v = false` removes the P4V-style keys (<C-d>, <C-r>,
 Client view (:P4)                                     *perforated-client-view*
 
   Move around
-    l · <Tab> · <CR>  Expand / toggle
+    l · <Tab>         Expand / toggle
+    <CR>              Expand / collapse, else the action menu
     h                 Collapse
     ]]                Next section
     [[                Previous section
@@ -251,7 +252,7 @@ Client view (:P4)                                     *perforated-client-view*
 
   Submitted files
     o                 Open
-    d · <CR> · <C-d>  Diff against previous revision
+    d · <C-d>         Diff against previous revision
     gD                Diff against revision…
 
 Describe buffer (:P4 describe)                           *perforated-describe*
@@ -259,12 +260,11 @@ Describe buffer (:P4 describe)                           *perforated-describe*
   g/ · <C-g>        Go to changelist / path / user
   l · <Tab>         Expand / toggle
   h · <S-Tab>       Collapse
+  <CR>              Expand / collapse, else the action menu
   gr · <F5>         Refresh
   q · <C-w>         Close
   ?                 Help
   . · <RightMouse>  Action menu
-  <CR>              Open file at this line
-  <CR>              Expand / collapse
   d · <C-d>         Diff
   d · <C-d>         Diff shelved vs base revision
   w · gw            Diff shelved vs workspace file
@@ -288,25 +288,26 @@ Describe buffer (:P4 describe)                           *perforated-describe*
 
 File history (:P4 filelog)                                *perforated-history*
 
-  g/ · <C-g>               Go to changelist / path / user
-  l · <Tab>                Expand / toggle
-  h · <S-Tab>              Collapse
-  gr · <F5>                Refresh
-  q · <C-w>                Close
-  ?                        Help
-  . · <RightMouse> · <CR>  Action menu
-  d · <C-d>                Diff against previous revision
-  w                        Diff against workspace file
-  gD                       Diff against revision…
-  gd                       Describe changelist
-  K                        View changelist
-  o                        Open revision (read-only)
-  t · <C-S-t>              Time-lapse
-  b                        Annotate this revision
-  g@                       Sync file to this revision
-  gs                       Sync whole workspace to this CL
-  y                        Copy CL number
-  gX                       Copy Swarm URL
+  g/ · <C-g>        Go to changelist / path / user
+  l · <Tab>         Expand / toggle
+  h · <S-Tab>       Collapse
+  <CR>              Expand / collapse, else the action menu
+  gr · <F5>         Refresh
+  q · <C-w>         Close
+  ?                 Help
+  . · <RightMouse>  Action menu
+  d · <C-d>         Diff against previous revision
+  w                 Diff against workspace file
+  gD                Diff against revision…
+  gd                Describe changelist
+  K                 View changelist
+  o                 Open revision (read-only)
+  t · <C-S-t>       Time-lapse
+  b                 Annotate this revision
+  g@                Sync file to this revision
+  gs                Sync whole workspace to this CL
+  y                 Copy CL number
+  gX                Copy Swarm URL
 
 Annotate (:P4 annotate)                                  *perforated-annotate*
 
@@ -356,9 +357,10 @@ Submitted changelists (:P4 changes)                       *perforated-changes*
 
   l · <Tab>         Expand / collapse (files)
   h · <S-Tab>       Collapse
+  <CR>              Expand / collapse, else the action menu
   gh · <C-t>        File history
   t · <C-S-t>       Time-lapse
-  D · <CR> · <C-d>  Diff all files
+  D · <C-d>         Diff all files
   i                 Edit description
   g@                Sync workspace to this CL
   I                 Integrate into this workspace
@@ -374,7 +376,7 @@ Submitted changelists (:P4 changes)                       *perforated-changes*
   . · <RightMouse>  Action menu
   A                 Edit description, from its end
   o                 Open
-  d · <CR> · <C-d>  Diff against previous revision
+  d · <C-d>         Diff against previous revision
   gD                Diff against revision…
 
 Diff tab (D, :P4 diff -a)                               *perforated-diff-tab*

@@ -225,7 +225,12 @@ There's no timer. `<F5>`, or `:P4` again, refreshes every section on demand.
   since many people use it as their leader key. To use another key:
   `keys = { menu = { '<your key>' } }`.)
 - **`?`** lists every key, grouped by section. Keys that do the same thing are separated by a
-  dimmed `·`, as in `l · <Tab> · <CR>`.
+  dimmed `·`, as in `l · <Tab>`.
+- **`<CR>` is the same in every view** (client view, `:P4 changes`, history, describe): on a
+  line with more under it (a changelist, a shelf, a section, a file's diff) it unfolds or
+  folds it; on a "… more" line it loads more; on any other line it opens the action menu, like
+  `.`. Lines that point somewhere act at once instead: a describe diff line opens the file
+  there, an annotate line describes its changelist, and in a picker `<CR>` picks.
 - **The same key does the same thing in every view:** wherever they apply, `gh` is a file's
   history, `i` edits a description and `dd` deletes a changelist. The keys these views used before (`gL`, `C` and
   `<Del>` in describe) still work for now, but `?` doesn't list them.
@@ -378,8 +383,9 @@ only scans when you expand it (`l`).
 - **Browse submitted changelists:** `:P4 changes [-u user] [-m N] [path]`, newest first. It's
   scoped to your client view unless you give a path; `-u` shows another user's work. Pages load
   as you reach the end, or with `gn`.
-  - `l` expands a changelist into its files and `h` collapses it.
-  - On a file: `d` or `<CR>` diffs that revision against the previous one, `gD` against a
+  - `<CR>` or `l` expands a changelist into its files and `h` collapses it, as in the client
+    view. `<CR>` on a file opens its action menu.
+  - On a file: `d` diffs that revision against the previous one, `gD` against a
     revision you pick, `o` opens that revision, `gh` shows its history, `t` its time-lapse and
     `K` its changelist.
   - `D` diffs every file in a tab, `i` edits a description (your own), `<F5>` refreshes.
@@ -490,7 +496,8 @@ buffer picker tells them apart: `perforated://client/<client>`, `perforated://de
 header, full description, files and shelved files. With no number it uses the current file's
 changelist.
 
-- `<Tab>` expands a file's diff inline. It's computed only when you expand it.
+- `<Tab>` or `<CR>` expands a file's diff inline. It's computed only when you expand it.
+  `<CR>` on a diff line opens the file at that line, and on the header the action menu.
 - `d` opens a side-by-side diff, `D` a diff tab of every file, `gh` the file's history, and
   `Q` sends the files to quickfix.
 - On the header or description, `i` edits the description and `dd` deletes the changelist (a

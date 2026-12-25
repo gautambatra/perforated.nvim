@@ -66,10 +66,41 @@ function M.float(name, title, size)
   return buf, win
 end
 
---- Standard navigation actions (fold, refresh, close, help, menu).
+--- `<CR>`, the same in every tree view: a row whose kind is in `run` runs that action (a
+--- "… more" row loads more, a describe diff line opens its file), a row with children opens or
+--- closes, any other row opens the action menu. Give `<CR>` to no other action in a view that
+--- has this one: name the action in `run` instead, so `?` lists `<CR>` once.
+---@param view table  { tree, actions }
+---@param run table<string, string>?  node kind → id of the action `<CR>` runs on it
+---@return perforated.Action
+function M.enter(view, run)
+  run = run or {}
+  return {
+    id = 'enter',
+    desc = 'Expand / collapse, else the action menu',
+    keys = { '<CR>' },
+    nomenu = true,
+    run = function(_, ctx)
+      local node = ctx.node
+      if node and run[node.kind] then
+        for _, a in ipairs(view.actions or {}) do
+          if a.id == run[node.kind] then
+            return keys.dispatch(a, view, nil, '<CR>')
+          end
+        end
+      end
+      if node and node.children then
+        return view.tree:toggle(node)
+      end
+      keys.menu(view.actions, view)
+    end,
+  }
+end
+
+--- Standard navigation actions (fold, `<CR>`, refresh, close, help, menu).
 ---@param view table  { tree, actions, close?, refresh? }
 ---@param title string
----@param opts { expand_menu: boolean? }?  `<CR>` on a leaf opens the action menu
+---@param opts { run: table<string, string>? }?  `<CR>` on these node kinds runs that action
 ---@return perforated.Action[]
 function M.nav(view, title, opts)
   opts = opts or {}
@@ -97,6 +128,7 @@ function M.nav(view, title, opts)
         view.tree:collapse_at_cursor()
       end,
     },
+    M.enter(view, opts.run),
     {
       id = 'refresh',
       desc = 'Refresh',
@@ -131,7 +163,7 @@ function M.nav(view, title, opts)
     {
       id = 'menu',
       desc = 'Action menu',
-      keys = opts.expand_menu and { '.', '<RightMouse>', '<CR>' } or { '.', '<RightMouse>' },
+      keys = { '.', '<RightMouse>' },
       nomenu = true,
       run = function()
         keys.menu(view.actions, view)

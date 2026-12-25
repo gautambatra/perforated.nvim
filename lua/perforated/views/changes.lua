@@ -132,7 +132,7 @@ function M.file_actions(ws)
     {
       id = 'diff_file',
       desc = 'Diff against previous revision',
-      keys = { 'd', '<CR>' },
+      keys = { 'd' },
       p4v = { '<C-d>' },
       kinds = { submitted_file = true },
       footer = 10,
@@ -273,6 +273,7 @@ local function actions(view)
         view.tree:collapse_at_cursor()
       end,
     },
+    base.enter(view, { more = 'more' }),
     {
       id = 'history',
       desc = 'File history',
@@ -300,7 +301,7 @@ local function actions(view)
     {
       id = 'diff_all',
       desc = 'Diff all files',
-      keys = { 'D', '<CR>' },
+      keys = { 'D' },
       p4v = { '<C-d>' },
       kinds = { submitted = true, submitted_file = true }, -- on a file: its changelist
       footer = 10,

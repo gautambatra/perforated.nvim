@@ -1361,10 +1361,11 @@ local function actions(view)
     {
       id = 'expand',
       desc = 'Expand / toggle',
-      keys = { 'l', '<Tab>', '<CR>' },
+      keys = { 'l', '<Tab>' },
       nomenu = true,
       run = tree_node_expand,
     },
+    require('perforated.views.base').enter(view, { submitted_all = 'all_submitted' }),
     {
       id = 'collapse',
       desc = 'Collapse',
@@ -2841,6 +2842,7 @@ M.HELP_SECTIONS = {
     'Move around',
     {
       'expand',
+      'enter',
       'collapse',
       'next_section',
       'prev_section',

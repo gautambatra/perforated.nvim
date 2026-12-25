@@ -440,13 +440,11 @@ T['client view']['? help is in sections; the top line and the footer are bars'] 
       end
     end
   end)()]])
-  H.neq(row.line:find('l · <Tab> · <CR>', 1, true), nil)
+  H.neq(row.line:find('l · <Tab>', 1, true), nil)
   H.eq(row.hls, {
     { 'l', 'PerforatedKey' },
     { '·', 'PerforatedDim' },
     { '<Tab>', 'PerforatedKey' },
-    { '·', 'PerforatedDim' },
-    { '<CR>', 'PerforatedKey' },
   })
   child.type_keys('q')
   -- Bars: gdu's blue whatever the theme, the top line to the window's edge; headings and keys

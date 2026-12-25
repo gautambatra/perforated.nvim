@@ -156,7 +156,7 @@ local views = {
     'File history (:P4 filelog)',
     'perforated-history',
     vim.list_extend(
-      require('perforated.views.base').nav(stub(), 'History', { expand_menu = true }),
+      require('perforated.views.base').nav(stub(), 'History', { run = { more = 'more' } }),
       require('perforated.views.history').rev_actions({ ws = ws })
     ),
   },

@@ -439,6 +439,52 @@ T['changes']["a user's submitted CL expands into its files; d diffs one against 
   )
 end
 
+T['changes']['<CR> as in the client view: a CL unfolds, a file gets the menu, … more loads'] = function()
+  child.lua([[require('perforated.ui.float').menu = function(o)
+    _G.menu = vim.tbl_map(function(i) return i.label end, vim.tbl_filter(function(i) return not i.separator end, o.items))
+  end]])
+  child.cmd('P4 changes -m 2')
+  local function goto_text(t)
+    H.eq(
+      H.wait(
+        child,
+        ([[table.concat(vim.api.nvim_buf_get_lines(0, 0, -1, false), '\n'):find(%q, 1, true) ~= nil]]):format(
+          t
+        )
+      ),
+      true
+    )
+    for i, l in ipairs(child.api.nvim_buf_get_lines(0, 0, -1, false)) do
+      if l:find(t, 1, true) then
+        child.api.nvim_win_set_cursor(0, { i, 0 })
+        return
+      end
+    end
+  end
+  goto_text('bob work')
+  local tabs = child.lua_get('#vim.api.nvim_list_tabpages()')
+  child.type_keys('<CR>')
+  goto_text('//depot/b.txt') -- unfolded, no diff tab
+  H.eq(child.lua_get('#vim.api.nvim_list_tabpages()'), tabs)
+  child.type_keys('<CR>')
+  H.eq(H.wait(child, [[_G.menu ~= nil]]), true)
+  H.eq(vim.tbl_contains(child.lua_get('_G.menu'), 'Diff against previous revision'), true)
+  H.eq(child.lua_get('#vim.api.nvim_list_tabpages()'), tabs)
+  goto_text('bob work')
+  child.type_keys('<CR>')
+  H.eq(
+    H.wait(
+      child,
+      [[not table.concat(vim.api.nvim_buf_get_lines(0, 0, -1, false), '\n'):find('//depot/b.txt', 1, true)]]
+    ),
+    true
+  )
+  goto_text('more (gn)')
+  child.type_keys('<CR>')
+  goto_text('CL 3')
+  H.eq(child.lua_get('#vim.api.nvim_list_tabpages()'), tabs)
+end
+
 T['changes']["K on another user's submitted CL shows its description and files"] = function()
   child.cmd('P4 changes -u bob')
   H.eq(

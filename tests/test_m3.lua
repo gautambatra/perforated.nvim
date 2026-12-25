@@ -165,6 +165,60 @@ T['m3']['describe a pending CL: workspace diff and shelved files (vs base, vs he
   )
 end
 
+T['m3']['<CR> as in the client view: history … more loads; describe: header menu, diff line opens, ? lists it once'] = function()
+  child.lua([[require('perforated.ui.float').menu = function(o)
+    _G.menu = vim.tbl_map(function(i) return i.label end, vim.tbl_filter(function(i) return not i.separator end, o.items))
+  end]])
+  child.lua([[require('perforated.config').set({ history = { limit = 2 } })]])
+  child.cmd('P4 filelog')
+  wait_text('more (gn)')
+  goto_line('more (gn)')
+  child.type_keys('<CR>')
+  wait_text('initial import')
+  H.eq(child.lua_get('_G.menu'), vim.NIL) -- loads, no menu
+  goto_line('#2')
+  child.type_keys('<CR>') -- a revision: its menu (as before)
+  wait([[_G.menu ~= nil]])
+  H.eq(vim.tbl_contains(child.lua_get('_G.menu'), 'Diff against previous revision'), true)
+  child.lua('_G.menu = nil')
+  child.type_keys('q')
+  child.cmd('P4 describe 4')
+  wait_text('Shelved (1)')
+  child.api.nvim_win_set_cursor(0, { 1, 0 })
+  H.neq(child.api.nvim_get_current_line():find('CL 4', 1, true), nil)
+  child.type_keys('<CR>') -- the changelist's header: its menu (did nothing)
+  wait([[_G.menu ~= nil]])
+  H.eq(vim.tbl_contains(child.lua_get('_G.menu'), 'Unshelve'), true)
+  child.lua('_G.menu = nil')
+  goto_line('Files (1)')
+  child.type_keys('j', '<CR>') -- a file still unfolds into its diff
+  wait_text('+b2')
+  H.eq(child.lua_get('_G.menu'), vim.NIL)
+  -- `?` lists <CR> once, after l / <Tab> and h
+  child.type_keys('?')
+  wait(
+    [[vim.tbl_contains(vim.api.nvim_buf_get_lines(0, 0, -1, false), '  ?                 Help')
+    or table.concat(vim.api.nvim_buf_get_lines(0, 0, -1, false), '\n'):find('Collapse', 1, true) ~= nil]]
+  )
+  local help = child.api.nvim_buf_get_lines(0, 0, -1, false)
+  local cr, expand, enter = 0, nil, nil
+  for i, l in ipairs(help) do
+    if l:match('^%s*<CR>') then
+      cr, enter = cr + 1, i
+    end
+    if l:find('Expand / toggle', 1, true) then
+      expand = i
+    end
+  end
+  H.eq({ cr, expand ~= nil and enter ~= nil and expand < enter }, { 1, true })
+  child.type_keys('q')
+  -- <CR> on a diff line opens the file there
+  wait([[vim.bo.filetype == 'perforated']])
+  goto_line('+b2')
+  child.type_keys('<CR>')
+  wait([[vim.fs.basename(vim.api.nvim_buf_get_name(0)) == 'b.txt']])
+end
+
 T['m3']['describe Q: files to quickfix (workspace paths when mapped)'] = function()
   child.cmd('P4 describe 1')
   wait_text('//depot/b.txt')

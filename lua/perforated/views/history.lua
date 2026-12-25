@@ -456,7 +456,7 @@ function M.open(ws, path, opts)
     view.loading, view.gen = false, (view.gen or 0) + 1
     load_page(view, paint)
   end
-  view.actions = base.nav(view, 'History', { expand_menu = true })
+  view.actions = base.nav(view, 'History', { run = { more = 'more' } })
   vim.list_extend(view.actions, M.rev_actions(ctx))
   -- Two revisions: mark them (m) or select them (V), then D.
   vim.list_extend(view.actions, {

@@ -1999,7 +1999,11 @@ drive it headless with keys.
 
 #### `views/base.lua`
 Shared scaffolding: `tab(name)` / `float(name, title)` create the window and scratch buffer;
-`nav(view, title)` returns the standard navigation actions (fold, refresh, close, help, menu);
+`nav(view, title, { run = { kind = action_id } })` returns the standard navigation actions
+(fold, `<CR>`, refresh, close, help, menu); `enter(view, run)` is the `<CR>` action alone (the
+client and changes views, which build their own lists, add it): a row with children folds or
+unfolds, a row whose kind is in `run` runs that action (`… more` → `more`, describe's
+`diff_line` → `open_line`, which has no key of its own), any other row opens the action menu;
 `finish(view)` attaches keys, the footer (or a float's own footer line) and sets the filetype
 after the first paint; `esc_closes(buf, win, close)` maps `<Esc>` to close while the view is in
 a float and removes it otherwise (the client view calls it each time it is shown, since one
@@ -2057,7 +2061,7 @@ shelf from the header / Shelved section, for any user's or client's shelf; the `
 
 #### `views/history.lua`
 `:P4 filelog`: a float listing revisions (with a "branched from" section), paged (`gn` or
-reaching the end), `<CR>` opens the action menu; `rev_actions(ctx)` is shared with the picker
+reaching the end), `<CR>` opens the action menu (`base.enter`); `rev_actions(ctx)` is shared with the picker
 and quickfix presenters (`history.presenter`), including `gD` "Diff against revision…" (the
 other revision from `picker.sources.revision`, which marks the row's own one "(this one)"). The
 float also has marks (`m`/`u`) with `D` diffing the two marked, and a visual-mode `D` diffing
@@ -2282,7 +2286,9 @@ count in a test.
 
 **A new view**
 Use `views/base.lua`: `tab()`/`float()`, a `ui/tree` for lists, `base.nav()` plus your actions,
-`base.finish(view)`. Set `vim.b[buf].perforated_ws` (so commands from the view use its
+`base.finish(view)`. Don't give `<CR>` to an action of your own: it means unfold, load more or the
+menu in every view. A row that points somewhere (a diff line) names its action in
+`base.nav(view, title, { run = { kind = id } })`, so `?` lists `<CR>` once. Set `vim.b[buf].perforated_ws` (so commands from the view use its
 workspace) — `base.finish` does it. Expose `M._actions = actions` so the doc generator can
 list its keys, and add it to `scripts/gen_doc.lua`.
 

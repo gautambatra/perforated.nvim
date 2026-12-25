@@ -326,30 +326,18 @@ local function actions(view)
   local function file_of(item)
     return item.file or item
   end
-  local list = base.nav(view, 'Describe')
+  local list = base.nav(view, 'Describe', { run = { diff_line = 'open_line' } })
   vim.list_extend(list, {
     {
       id = 'open_line',
       desc = 'Open file at this line',
-      keys = { '<CR>' },
+      keys = {}, -- `<CR>` on a diff line (base.enter)
       kinds = { diff_line = true },
       nomenu = true,
       run = function(items)
         local it = items[1]
         local left, right = sides(it.file)
         revs.open(ws, it.old and left or right or left, it.lnum)
-      end,
-    },
-    {
-      id = 'toggle',
-      desc = 'Expand / collapse',
-      keys = { '<CR>' },
-      nomenu = true,
-      when = function(_, node)
-        return node and node.children ~= nil
-      end,
-      run = function(_, ctx)
-        view.tree:toggle(ctx.node)
       end,
     },
     {
