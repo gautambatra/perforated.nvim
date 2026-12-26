@@ -3,7 +3,9 @@
 --- colorscheme in that window only; everything else falls back to the global colours. Nothing
 --- global changes, so other tabs keep their theme and switching tabs costs nothing.
 ---
---- Two namespaces:
+--- Two namespaces (and a third, `note`, for the "Loading …" float over a diff side: a float
+--- doesn't share its window's namespace, so without it the note took the global colours —
+--- a dark box in a light window):
 ---   code — the diff sides. With `syntax = false` every highlight group except a set of UI
 ---          groups (line numbers, cursor line, selection, search, diff colours, diagnostics…)
 ---          is blanked (`{}` = no colour: plain text, the diff background still shows). The
@@ -19,7 +21,7 @@ local M = {}
 -- Namespaces for the current settings. A namespace's groups can't be removed (`{}` means "no
 -- colour", not "use the global one"), so a change of settings starts new namespaces; for the
 -- same settings, a rebuild only adds or overwrites groups.
-M.ns_code, M.ns_ui = nil, nil
+M.ns_code, M.ns_ui, M.ns_note = nil, nil, nil
 
 --- The plugin's palette: onedark's light style. `diff.colors = { … }` overrides entries.
 M.PALETTE = {
@@ -43,6 +45,8 @@ M.PALETTE = {
   diff_change = '#e2ecfb',
   diff_text = '#cad3e0',
   separator = '#000000', -- window separators: a crisp line
+  note_fg = '#383a42', -- the "Loading …" note over a revision still loading
+  note_bg = '#e6e6e6',
 }
 
 -- Groups that aren't syntax: kept (with `colors = 'colorscheme'` they keep the colorscheme's
@@ -305,6 +309,13 @@ function M.build()
   if key ~= built then
     M.ns_code = vim.api.nvim_create_namespace('perforated.diff.look.code.' .. key)
     M.ns_ui = vim.api.nvim_create_namespace('perforated.diff.look.ui.' .. key)
+    M.ns_note = vim.api.nvim_create_namespace('perforated.diff.look.note.' .. key)
+  end
+  if palette then
+    -- (Both: a float draws with NormalFloat, falling back to Normal.)
+    local note = { fg = palette.note_fg, bg = palette.note_bg }
+    vim.api.nvim_set_hl(M.ns_note, 'Normal', note)
+    vim.api.nvim_set_hl(M.ns_note, 'NormalFloat', note)
   end
   local ui = palette and ui_groups(palette) or {}
   local syn = palette and syntax_groups(palette) or {}
@@ -397,6 +408,23 @@ function M.apply(wins, opts)
       vim.api.nvim_win_set_hl_ns(win, ns)
     end
   end
+  -- A "Loading …" note already over one of them takes the look too.
+  local uri = package.loaded['perforated.uri']
+  if uri then
+    uri.restyle_notes()
+  end
+end
+
+--- The namespace for a "Loading …" note over `win`: the note's, when the window shows the
+--- plugin's palette; nil = the note keeps the global colours (as the window does).
+---@param win integer
+---@return integer?
+function M.note_ns(win)
+  if not M.ns_note or not M.settings() then
+    return nil
+  end
+  local ok, ns = pcall(vim.api.nvim_get_hl_ns, { winid = win })
+  return (ok and ns == M.ns_code) and M.ns_note or nil
 end
 
 return M

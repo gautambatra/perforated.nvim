@@ -38,6 +38,23 @@ local function close_note(f)
   end
 end
 
+--- A note's colours follow the window under it: in a diff with the plugin's palette, the
+--- look's note namespace (a float doesn't share its window's namespace; 'winhighlight' targets
+--- resolve in the global one, so it can't help there); else PerforatedLoading.
+---@param f integer the note
+---@param win integer the window under it
+local function style_note(f, win)
+  local look = package.loaded['perforated.diff.look']
+  local ns = look and look.note_ns(win)
+  if ns then
+    vim.wo[f].winhighlight = ''
+    vim.api.nvim_win_set_hl_ns(f, ns)
+  else
+    vim.api.nvim_win_set_hl_ns(f, 0)
+    vim.wo[f].winhighlight = 'Normal:PerforatedLoading'
+  end
+end
+
 --- Open, move or close the notes of a loading buffer to match the windows that show it.
 ---@param buf integer
 local function place_notes(buf)
@@ -86,16 +103,26 @@ local function place_notes(buf)
       vim.bo[nb].bufhidden = 'wipe'
       vim.api.nvim_buf_set_lines(nb, 0, -1, false, { text })
       cfg.focusable, cfg.style, cfg.noautocmd, cfg.zindex = false, 'minimal', true, 40
-      local f = vim.api.nvim_open_win(nb, false, cfg)
-      vim.wo[f].winhighlight = 'Normal:PerforatedLoading'
-      mine[win] = f
+      mine[win] = vim.api.nvim_open_win(nb, false, cfg)
     end
+    style_note(mine[win], win)
   end
 end
 
 local function place_all()
   for buf in pairs(notes) do
     place_notes(buf)
+  end
+end
+
+--- Restyle every note to match its window (the diff look was applied after it opened).
+function M.restyle_notes()
+  for _, mine in pairs(notes) do
+    for win, f in pairs(mine) do
+      if vim.api.nvim_win_is_valid(f) then
+        style_note(f, win)
+      end
+    end
   end
 end
 

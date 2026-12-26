@@ -459,7 +459,7 @@ it loads ahead (a bigger one loads when you show it). On a slow server, more fil
 fewer waits; `files = 0` loads only the file shown.
 
 `diff.colors = 'perforated'` switches the whole diff view (both sides, the file panel, the
-headers) to the plugin's own light palette, after onedark's light style, with crisp black
+headers, the "Loading …" note over a revision still loading) to the plugin's own light palette, after onedark's light style, with crisp black
 window separators. A table changes single colours of it, e.g. `{ diff_add = '#d8f5dc' }`; the
 names are in `:h perforated-diff-colors`.
 

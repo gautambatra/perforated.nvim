@@ -1158,6 +1158,55 @@ T['ops']['a loading revision says so in the middle of its window, not in its tex
   wait('#' .. NOTES .. ' == 0')
 end
 
+-- The note is a float of its own: it didn't share the diff window's namespace, so with the
+-- plugin's light palette it took the global colours (a dark box in a light window).
+T['ops']['the loading note takes the diff colours: light palette, also when applied later'] = function()
+  slow_p4({ print = 1.5 })
+  child.lua([[require('perforated.config').set({ diff = { colors = 'perforated' } })]])
+  local NOTE_NS = [[(function()
+    for _, f in ipairs(vim.api.nvim_list_wins()) do
+      local c = vim.api.nvim_win_get_config(f)
+      if c.relative ~= '' and (vim.api.nvim_buf_get_lines(vim.api.nvim_win_get_buf(f), 0, 1, false)[1] or ''):find('Loading ', 1, true) then
+        return { ns = vim.api.nvim_get_hl_ns({ winid = f }), winhl = vim.wo[f].winhighlight,
+          under = vim.api.nvim_get_hl_ns({ winid = c.win }) }
+      end
+    end
+    return false
+  end)()]]
+  local look = [[require('perforated.diff.look')]]
+  child.cmd('P4 diff #head') -- (#head: not the base the signs already fetched)
+  -- (read in the same step: the note moves while the diff tab sets up its windows)
+  wait(
+    ('(function() _G.n = %s; return _G.n and _G.n.under == %s.ns_code end)()'):format(NOTE_NS, look)
+  )
+  local n = child.lua_get('_G.n') -- over a light diff side
+  H.eq(n.ns, child.lua_get(look .. '.ns_note'))
+  H.eq(n.winhl, '')
+  H.eq(
+    child.lua_get(('vim.api.nvim_get_hl(%s.ns_note, { name = "NormalFloat" })'):format(look)),
+    { fg = 0x383a42, bg = 0xe6e6e6 }
+  )
+  wait('#' .. NOTES .. ' == 0')
+  -- a note open before its window gets the look follows when it does
+  child.cmd('tabnew')
+  child.cmd('edit ' .. vim.fn.fnameescape('perforated:////depot/b.txt#1'))
+  wait(NOTE_NS .. ' ~= false')
+  n = child.lua_get(NOTE_NS)
+  H.eq(n.ns ~= child.lua_get(look .. '.ns_note'), true) -- (winhighlight's own namespace)
+  H.eq(n.winhl, 'Normal:PerforatedLoading')
+  child.lua(look .. '.apply({ [vim.api.nvim_get_current_win()] = "code" })')
+  H.eq(child.lua_get(NOTE_NS).ns, child.lua_get(look .. '.ns_note'))
+  -- with the colorscheme's colours, the note keeps PerforatedLoading
+  wait('#' .. NOTES .. ' == 0')
+  child.lua([[require('perforated.config').set({ diff = { colors = 'colorscheme' } })]])
+  child.cmd('tabnew')
+  child.cmd('edit ' .. vim.fn.fnameescape('perforated:////depot/b.txt#head'))
+  wait(NOTE_NS .. ' ~= false')
+  child.lua(look .. '.apply({ [vim.api.nvim_get_current_win()] = "code" })')
+  n = child.lua_get(NOTE_NS)
+  H.eq({ n.ns ~= child.lua_get(look .. '.ns_note'), n.winhl }, { true, 'Normal:PerforatedLoading' })
+end
+
 -- The re-alignment of a filled-in diff waits for the next loop: a window closed by then (<Tab> to
 -- the next file) was written to all the same ("Invalid window id").
 T['ops']['a diff closed just as its revision arrives raises no error'] = function()

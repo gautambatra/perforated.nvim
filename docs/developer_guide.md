@@ -1517,6 +1517,12 @@ changes and other tabs keep their theme. Two namespaces: `ns_code` for the diff 
   `Keyword`, `@lsp.type.class` → `Type`, variables plain). The panel always gets syntax
   colours, since its tree uses them for its own UI.
 - `colors = 'colorscheme'` with `syntax = true` sets no namespace at all.
+- **The "Loading …" note** (`uri.lua`) is a float of its own, and a float doesn't share its
+  window's namespace: with the palette it took the global colours (a dark box in a light
+  window). A third namespace, `ns_note`, holds only `Normal`/`NormalFloat` in the palette's
+  `note_fg`/`note_bg`; `note_ns(win)` gives it for a window showing `ns_code` with a palette.
+  The note then drops its `winhighlight` (whose targets resolve in the global namespace even
+  when the float has its own). `apply` restyles notes already open (`uri.restyle_notes`).
 
 `apply({ [win] = 'code' | 'ui' })` is called by `diff/view.lua` (both sides) and
 `diff/tab.lua` (sides and panel), and again by the diff tab after every file switch with

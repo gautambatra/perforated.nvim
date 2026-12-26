@@ -704,6 +704,8 @@ treesitter or LSP colouring. Palette names and defaults:
   green                        #50a14f
   grey                         #a0a1a7
   light_grey                   #818387
+  note_bg                      #e6e6e6
+  note_fg                      #383a42
   orange                       #c18401
   purple                       #a626a4
   red                          #e45649
