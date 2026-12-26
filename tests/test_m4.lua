@@ -324,7 +324,7 @@ T['m4']['dd in the client view deletes a changelist with files: cancel, or move 
   capture_confirm()
   child.cmd('P4')
   wait(
-    [[require('perforated.views.client')._get(require('perforated').workspace().key).data ~= nil]]
+    [[(require('perforated.views.client')._get(require('perforated').workspace().key) or {}).data ~= nil]]
   )
   local function on_cl()
     for i, l in ipairs(child.api.nvim_buf_get_lines(0, 0, -1, false)) do
@@ -882,7 +882,7 @@ T['m4']['reconcile scans only the configured paths; p changes them'] = function(
   H.write(root .. '/other/noise.txt', 'y\n')
   child.cmd('P4')
   wait(
-    [[require('perforated.views.client')._get(require('perforated').workspace().key).data ~= nil]]
+    [[(require('perforated.views.client')._get(require('perforated').workspace().key) or {}).data ~= nil]]
   )
   local function goto_line(text)
     for i, l in ipairs(child.api.nvim_buf_get_lines(0, 0, -1, false)) do
@@ -930,7 +930,7 @@ local function reconcile_scanned()
   H.write(root .. '/main/new.txt', 'n1\n')
   child.cmd('P4')
   wait(
-    [[require('perforated.views.client')._get(require('perforated').workspace().key).data ~= nil]]
+    [[(require('perforated.views.client')._get(require('perforated').workspace().key) or {}).data ~= nil]]
   )
   local function goto_line(text)
     for i, l in ipairs(child.api.nvim_buf_get_lines(0, 0, -1, false)) do
@@ -1057,7 +1057,7 @@ T['m4']['reconcile: p keeps paths with spaces, escaped or quoted'] = function()
   H.write(root .. '/noise/n.txt', 'z\n')
   child.cmd('P4')
   wait(
-    [[require('perforated.views.client')._get(require('perforated').workspace().key).data ~= nil]]
+    [[(require('perforated.views.client')._get(require('perforated').workspace().key) or {}).data ~= nil]]
   )
   local function goto_line(text)
     for i, l in ipairs(child.api.nvim_buf_get_lines(0, 0, -1, false)) do
