@@ -48,6 +48,7 @@ local LINKS = {
   PerforatedMark = 'Todo',
   PerforatedFooter = 'PerforatedBar', -- the key footer under a view
   PerforatedLoading = 'Comment',
+  PerforatedResolved = 'Comment', -- how an opened file was resolved: auto-merged, tool-merged…
   PerforatedPreviewDelete = 'DiffDelete',
   PerforatedPreviewText = 'DiffText', -- the words that changed in a changed line
 }

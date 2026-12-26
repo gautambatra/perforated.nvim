@@ -659,6 +659,7 @@ can override them:
   PerforatedPreviewAdd         DiffAdd
   PerforatedPreviewDelete      DiffDelete
   PerforatedPreviewText        DiffText
+  PerforatedResolved           Comment
   PerforatedRev                Comment
   PerforatedSection            Title
   PerforatedShelved            Constant

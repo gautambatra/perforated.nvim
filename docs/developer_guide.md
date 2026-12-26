@@ -1187,8 +1187,11 @@ and at the top of `Workspace:run`, at most every `THROTTLE_MS` (5 s; about 85 st
 #### `p4.lua`
 Typed wrappers returning parsed data. `key(ws, path)` is the cache key (lower-cased on
 case-insensitive servers). `fstat(ws, paths)` batches local paths through `-x -` and returns
-records by key plus "missing" reasons (not in view / no such file) per path.
-`fstat_opened(ws)` is `fstat -Ro //client/...`, shared by concurrent callers until
+records by key plus "missing" reasons (not in view / no such file) per path. All three opened-file
+fstats (`fstat`, `fstat_opened`, `changelists.fstat_change`) pass `-Or`, for `resolveAction0`:
+how p4 recorded the file's resolve ("merge from", "edit from", "copy from", "ignored"), which the
+client view marks (auto-merged, tool-merged, took theirs, kept yours).
+`fstat_opened(ws)` is `fstat -Ro -Or //client/...`, shared by concurrent callers until
 `opened_changed(ws)` (see [§18.7](#187-you-open-the-client-view-p4)). Local paths passed as p4 file arguments are
 escaped with `escape` (`@ # % *` → `%40 %23 %25 %2A`; `add` takes names literally, with `-f`
 when they contain wildcards). A `#rev`/`@CL` suffix is cut only from depot paths, or from a
@@ -1219,7 +1222,7 @@ loads with them, keeping its code out of the startup memory (`make bench`). `pri
 #### `changelists.lua`
 Changelist queries used by views and operations: `describe` (files, optionally shelved),
 `shelved_files`, `shelf` (one `describe -S -s CL`: a pending changelist's header — status,
-client, description — and its shelf, shelved files or not), `fstat_change` (`fstat -Ro -e CL
+client, description — and its shelf, shelved files or not), `fstat_change` (`fstat -Ro -Or -e CL
 //client/...`: this client's files opened in one changelist, `default` too), `all(fns, cb)`
 (runs queries at once and answers when every one has: the pre-checks before a pop-up never
 wait on each other), `submitted_changes` (paged, scoped to the client by default; `anywhere` for

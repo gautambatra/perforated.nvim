@@ -114,6 +114,7 @@ function M.fstat_change(ws, change, cb)
     change,
     '-T',
     require('perforated.p4').FSTAT_FIELDS,
+    '-Or',
     ('//%s/...'):format(client),
   }
   ws:run(args, {}, function(res)

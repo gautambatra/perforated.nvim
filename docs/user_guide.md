@@ -166,6 +166,10 @@ Client alice_ws  Stream //main/dev  User alice  perforce:1666  online
   `:P4 opened` list use the same markers (`·` for unchanged there).
 - **Stale and unresolved:** a stale file's path and `●` are drawn in the stale colour, an
   unresolved file's in orange. Unresolved wins when both apply.
+- **How a file was resolved:** once resolved, a file says how, in a dim colour
+  (`PerforatedResolved`): `auto-merged` (a clean merge), `tool-merged` (your merge tool's
+  result, or a merge you edited in `p4 resolve`), `took theirs` or `kept yours`. p4 keeps this
+  until you submit or revert the file, so it also shows resolves done in P4V or the shell.
 
 ### Staying current
 

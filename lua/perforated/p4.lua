@@ -15,6 +15,7 @@ M.FSTAT_FIELDS = table.concat({
   'action',
   'change',
   'unresolved',
+  'resolveAction0', -- with -Or: how the file was resolved ("merge from", "edit from"…)
   'otherOpen',
   'movedFile',
   'movedRev',
@@ -60,7 +61,7 @@ end
 function M.fstat(ws, paths, opts, cb)
   opts = vim.tbl_extend('force', { stdin = M.escape_all(paths) }, opts or {})
   opts.globals = { '-x', '-' }
-  ws:run({ 'fstat', '-T', M.FSTAT_FIELDS }, opts, function(res)
+  ws:run({ 'fstat', '-T', M.FSTAT_FIELDS, '-Or' }, opts, function(res)
     local out = { files = {}, missing = {}, res = res }
     for _, rec in ipairs(res.records) do
       if rec.clientFile then
@@ -115,7 +116,8 @@ function M.fstat_opened(ws, opts, cb)
   end
   opts = vim.tbl_extend('keep', opts or {}, { key = 'fstat-opened:' .. (ws.opened_gen or 0) })
   opts.reuse = nil
-  ws:run({ 'fstat', '-Ro', '-T', M.FSTAT_FIELDS, ('//%s/...'):format(client) }, opts, function(res)
+  local args = { 'fstat', '-Ro', '-T', M.FSTAT_FIELDS, '-Or', ('//%s/...'):format(client) }
+  ws:run(args, opts, function(res)
     -- "file(s) not opened" is a warning (severity 2): nothing is opened, still ok.
     cb(res.ok and res.records or nil, res)
   end)

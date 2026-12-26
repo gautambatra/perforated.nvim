@@ -36,6 +36,14 @@ end
 -- Tree building
 -- -------------------------------------------------------------------------------------------
 
+-- How p4 says an opened file was resolved (`fstat -Or`, until submit or revert): its mark.
+local RESOLVED = {
+  ['merge from'] = 'auto-merged', -- a clean merge (`resolve -am`)
+  ['edit from'] = 'tool-merged', -- the merge tool's result (or an edited merge in p4 resolve)
+  ['copy from'] = 'took theirs',
+  ['ignored'] = 'kept yours',
+}
+
 ---@param view table
 ---@param rec table fstat/opened record
 ---@param prefix string id prefix
@@ -85,6 +93,8 @@ local function file_node(view, rec, prefix)
   end
   if rec.unresolved then
     text[#text + 1] = { '  ' .. icons.glyph('unresolved') .. ' unresolved', 'PerforatedUnresolved' }
+  elseif RESOLVED[rec.resolveAction0 or ''] then
+    text[#text + 1] = { '  ' .. RESOLVED[rec.resolveAction0], 'PerforatedResolved' }
   end
   if rec.client and rec.client ~= ws:client() then
     text[#text + 1] = { '  @' .. rec.client, 'PerforatedDim' }

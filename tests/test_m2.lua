@@ -320,6 +320,62 @@ T['client view']['stale / unresolved files: their ● and path take the badge co
   H.eq(row_groups('a.txt')['● '], 'PerforatedModified') -- neither: unchanged colour
 end
 
+T['client view']['resolved files say how: auto-merged, tool-merged, took theirs, kept yours'] = function()
+  -- four files each resolved one way in the shell (p4 keeps how until submit or revert)
+  local names = { 'm', 'e', 't', 'y' }
+  local files = {}
+  for _, n in ipairs(names) do
+    files['r/' .. n .. '.txt'] = 'l1\nl2\nl3\n'
+  end
+  local bob = server.dir .. '/bob'
+  server:submit_files('bob_ws', bob, files, 'four to resolve', 'bob')
+  local function ap4(args)
+    return server:p4(args, { client = 'alice_ws', cwd = root })
+  end
+  local function bp4(args)
+    server:p4(args, { client = 'bob_ws', user = 'bob', cwd = bob })
+  end
+  ap4({ 'sync', root .. '/r/...' })
+  ap4({ 'edit', root .. '/r/...' })
+  bp4({ 'edit', bob .. '/r/...' })
+  for _, n in ipairs(names) do
+    H.write(root .. '/r/' .. n .. '.txt', 'l1\nl2\nmine3\n')
+    H.write(bob .. '/r/' .. n .. '.txt', n == 'e' and 'l1\nl2\nbob3\n' or 'bob1\nl2\nl3\n')
+  end
+  bp4({ 'submit', '-d', 'bob edits r' })
+  ap4({ 'sync', root .. '/r/...' })
+  ap4({ 'resolve', '-am', root .. '/r/m.txt' })
+  H.write(root .. '/r/e.txt', 'l1\nl2\nmerged3\n') -- e conflicts: an edited result
+  ap4({ 'resolve', '-af', root .. '/r/e.txt' })
+  ap4({ 'resolve', '-at', root .. '/r/t.txt' })
+  ap4({ 'resolve', '-ay', root .. '/r/y.txt' })
+  -- and c.txt still to resolve: no mark but "unresolved"
+  ap4({ 'sync', root .. '/c.txt' })
+  open_view()
+  local function row(n)
+    goto_line('Pending')
+    goto_line(n)
+    return child.api.nvim_get_current_line()
+  end
+  H.neq(row('m.txt'):find('auto-merged', 1, true), nil)
+  H.neq(row('e.txt'):find('tool-merged', 1, true), nil)
+  H.neq(row('t.txt'):find('took theirs', 1, true), nil)
+  H.neq(row('y.txt'):find('kept yours', 1, true), nil)
+  H.eq(row_groups('m.txt')['  auto-merged'], 'PerforatedResolved')
+  H.neq(row('c.txt'):find('unresolved', 1, true), nil)
+  H.eq(row('c.txt'):find('merged', 1, true), nil)
+  -- resolved in the shell: the next refresh says how
+  ap4({ 'resolve', '-at', root .. '/c.txt' })
+  child.type_keys('<F5>')
+  wait([[vim.iter(vim.api.nvim_buf_get_lines(0, 0, -1, false)):any(function(l)
+    return l:find('c.txt', 1, true) and l:find('took theirs', 1, true) end)]])
+  -- reverted: no mark
+  ap4({ 'revert', root .. '/r/t.txt', root .. '/c.txt' })
+  child.type_keys('<F5>')
+  wait([[not vim.iter(vim.api.nvim_buf_get_lines(0, 0, -1, false)):any(function(l)
+    return l:find('took theirs', 1, true) end)]])
+end
+
 T['client view']['Pending: default first, then the newest changelists'] = function()
   server:p4({ 'change', '-i' }, {
     client = 'alice_ws',
