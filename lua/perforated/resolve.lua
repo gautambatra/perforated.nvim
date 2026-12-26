@@ -20,8 +20,8 @@
 --- fetching each file's revisions, which can take far longer than the usual call timeout on a
 --- real server. While p4 works a centred busy pop-up says so (closed while the merge tool
 --- runs, so it doesn't cover it); at the end a centred pop-up that waits for a key says what
---- happened: merged automatically, with the merge tool, and every file left unresolved with
---- its reason.
+--- happened: the files merged automatically, with the merge tool, and left unresolved with
+--- their reasons (six per section, then how many more).
 
 local M = {}
 
@@ -332,8 +332,19 @@ function M.run(ws, paths, cb)
             conflicts[#conflicts + 1] = r
           end
         end
-        local auto = vim.tbl_count(attempted) - #conflicts
+        local conflicted = {}
+        for _, r in ipairs(conflicts) do
+          conflicted[r.clientFile] = true
+        end
+        local auto_paths = {} ---@type string[]
+        for path in pairs(attempted) do
+          if not conflicted[path] then
+            auto_paths[#auto_paths + 1] = path
+          end
+        end
+        local auto = #auto_paths
         local left = {} ---@type { path: string, reason: string, rec: table }[]
+        local merged_paths = {} ---@type string[]
         local merged = 0
         local cancelled = false
         local function finish()
@@ -357,24 +368,43 @@ function M.run(ws, paths, cb)
             #left > 0 and 'warn' or nil
           )
           -- The result, centred: never silent (the quickfix list is easy to miss).
+          -- Each section lists its files, at most six, sorted, relative to the workspace root.
           local lines = {}
+          local function list(entries)
+            for k = 1, math.min(#entries, 6) do
+              lines[#lines + 1] = '  ' .. entries[k]
+            end
+            if #entries > 6 then
+              lines[#lines + 1] = ('  … and %d more'):format(#entries - 6)
+            end
+          end
+          local function sorted_rel(ps)
+            local out = {}
+            for _, p in ipairs(ps) do
+              out[#out + 1] = rel(p)
+            end
+            table.sort(out)
+            return out
+          end
           if auto > 0 then
-            lines[#lines + 1] = ('%d file(s) merged automatically'):format(auto)
+            lines[#lines + 1] = ('%d file(s) merged automatically:'):format(auto)
+            list(sorted_rel(auto_paths))
           end
           if merged > 0 then
-            lines[#lines + 1] = ('%d file(s) merged with your merge tool'):format(merged)
+            lines[#lines + 1] = ('%d file(s) merged with your merge tool:'):format(merged)
+            list(sorted_rel(merged_paths))
           end
           if cancelled then
             lines[#lines + 1] = 'Resolve cancelled.'
           end
           if #left > 0 then
             lines[#lines + 1] = ('%d file(s) left unresolved:'):format(#left)
-            for k = 1, math.min(#left, 6) do
-              lines[#lines + 1] = ('  %s  (%s)'):format(rel(left[k].path), left[k].reason)
+            local entries = {}
+            for _, l in ipairs(left) do
+              entries[#entries + 1] = ('%s  (%s)'):format(rel(l.path), l.reason)
             end
-            if #left > 6 then
-              lines[#lines + 1] = ('  … and %d more'):format(#left - 6)
-            end
+            table.sort(entries)
+            list(entries)
             lines[#lines + 1] = ''
             lines[#lines + 1] = 'They are in the quickfix list: R there resumes.'
           end
@@ -449,6 +479,7 @@ function M.run(ws, paths, cb)
             merge_one(ws, rec, tool, function(ok, reason)
               if ok then
                 merged = merged + 1
+                merged_paths[#merged_paths + 1] = rec.clientFile
               else
                 left[#left + 1] = { path = rec.clientFile, reason = reason or '?', rec = rec }
               end

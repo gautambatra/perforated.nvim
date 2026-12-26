@@ -722,8 +722,10 @@ cancel it, so check the changelist.
    like `p4 resolve`'s own `ae`, and written to the file (through the buffer if it's open).
 4. Anything else stays unresolved and goes to quickfix, where `R` on an entry tries again.
 
-At the end a pop-up says what happened: merged automatically, merged with your merge tool,
-and every file left unresolved with the reason (`c` opens the quickfix list). When the merge
+At the end a pop-up says what happened. It lists the files merged automatically, the files
+merged with your merge tool, and the files left unresolved, each with the reason. Each section
+shows up to six files, sorted by path, then how many more (`c` opens the quickfix list, which
+has every unresolved file). When the merge
 tool fails, the reason includes the line of its output that says why; the full output is in
 `:P4 log`. On Linux a GUI tool such as p4merge needs `$DISPLAY` or `$WAYLAND_DISPLAY`: without
 either it isn't launched, and the pop-up says so.

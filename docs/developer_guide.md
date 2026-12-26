@@ -1649,7 +1649,8 @@ read as "no conflicts" (which counted every attempted file as merged). It runs a
 start and result notices; `resolve -am` has no call timeout: it fetches revisions and merges
 locally). Instead a centred `toast.busy` pop-up shows while p4 works (closed before the merge
 tool runs) and `report` shows the outcome in a centred `float.menu` that waits for a key
-(merged automatically / with the tool / left, with reasons; `c` opens quickfix; plain
+(the files merged automatically / with the tool / left, with reasons, six per section sorted
+then "… and N more"; `c` opens quickfix; plain
 `vim.notify` with `toast.backend = 'notify'`). No merge logic in the plugin.
 
 #### `integrate.lua`

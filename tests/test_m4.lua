@@ -1119,7 +1119,7 @@ T['m4']['resolve: -am takes clean merges; conflicts go to the merge tool'] = fun
     { { msg = 'Resolving every file that needs it…', open = false } }
   )
   H.eq(child.lua_get('_G.menus[1].title'), 'Resolve')
-  H.eq(child.lua_get('_G.menus[1].header'), { '1 file(s) merged automatically' })
+  H.eq(child.lua_get('_G.menus[1].header'), { '1 file(s) merged automatically:', '  main/a.txt' })
   H.eq(child.lua_get('_G.menus[1].keys'), { '<CR>' })
   H.eq(p4({ '-ztag', 'fstat', '-Ru', root .. '/main/a.txt' }), '')
   -- conflict on line 1: the tool writes the result and exits 0
@@ -1142,7 +1142,10 @@ T['m4']['resolve: -am takes clean merges; conflicts go to the merge tool'] = fun
   )
   wait('_G.r ~= nil')
   H.eq(child.lua_get('_G.r'), { 1, 0 })
-  H.eq(child.lua_get('_G.menus[#_G.menus].header'), { '1 file(s) merged with your merge tool' })
+  H.eq(
+    child.lua_get('_G.menus[#_G.menus].header'),
+    { '1 file(s) merged with your merge tool:', '  main/a.txt' }
+  )
   local args = vim.fn.readfile(log)
   H.eq(#args, 4)
   -- base, theirs, yours, merged; the depot revisions in folders saying what they are
@@ -1198,6 +1201,55 @@ local function run_resolve()
       function(n, left) _G.r = { n, left } end)]])
   wait('_G.r ~= nil')
   return child.lua_get('_G.r')
+end
+
+T['m4']['resolve: the pop-up lists the files, six per section, then how many more'] = function()
+  setup()
+  -- eight clean merges (h..a, so the list is sorted, not in p4's order) and one conflict
+  local names = { 'h', 'g', 'f', 'e', 'd', 'c', 'b', 'a' }
+  local files = { ['m/z.txt'] = 'z1\n' }
+  for _, n in ipairs(names) do
+    files['m/' .. n .. '.txt'] = 'l1\nl2\nl3\n'
+  end
+  server:submit_files('alice_ws', root, files, 'nine files')
+  p4({ 'edit', root .. '/m/...' })
+  for _, n in ipairs(names) do
+    H.write(root .. '/m/' .. n .. '.txt', 'l1\nl2\nmine3\n')
+  end
+  H.write(root .. '/m/z.txt', 'mine-z\n')
+  local bp4 = function(args)
+    server:p4(args, { client = 'bob_ws', user = 'bob', cwd = bob })
+  end
+  bp4({ 'sync' })
+  bp4({ 'edit', bob .. '/m/...' })
+  for _, n in ipairs(names) do
+    H.write(bob .. '/m/' .. n .. '.txt', 'bob1\nl2\nl3\n')
+  end
+  H.write(bob .. '/m/z.txt', 'bob-z\n')
+  bp4({ 'submit', '-d', 'bob edits all nine' })
+  p4({ 'sync' })
+  local result = server.dir .. '/result.txt'
+  H.write(result, 'merged-z\n')
+  child.lua(
+    ([[require('perforated.config').set({ merge = { tool = 'FAKE_MERGE_RESULT=%s %s' } })]]):format(
+      result,
+      H.root .. '/tests/bin/fake-merge'
+    )
+  )
+  H.stub_menu(child)
+  H.eq(run_resolve(), { 9, 0 })
+  H.eq(child.lua_get('_G.menus[#_G.menus].header'), {
+    '8 file(s) merged automatically:',
+    '  m/a.txt',
+    '  m/b.txt',
+    '  m/c.txt',
+    '  m/d.txt',
+    '  m/e.txt',
+    '  m/f.txt',
+    '  … and 2 more',
+    '1 file(s) merged with your merge tool:',
+    '  m/z.txt',
+  })
 end
 
 T['m4']['resolve: :P4 cancel during the merge loop stops it after the open tool'] = function()
@@ -1968,8 +2020,12 @@ T['m4']['integrate: once every file is resolved, the preview list closes'] = fun
   wait('_G.r ~= nil')
   H.eq(child.lua_get('_G.r'), true)
   H.eq(child.lua_get('_G.menus[#_G.menus].header'), {
-    '2 file(s) merged automatically',
-    '2 file(s) merged with your merge tool',
+    '2 file(s) merged automatically:',
+    '  rel/c.txt',
+    '  rel/d.txt',
+    '2 file(s) merged with your merge tool:',
+    '  rel/a.txt',
+    '  rel/b.txt',
   })
   H.eq(p4({ '-ztag', 'fstat', '-Ru', root .. '/rel/...' }), '')
   -- the window is closed; the preview stays in the history, marked done
@@ -2005,7 +2061,7 @@ T['m4']['integrate: a conflict merged with the tool goes into the read-only file
     require('perforated.config').set({ merge = { tool = 'FAKE_MERGE_RESULT=%s FAKE_MERGE_LOG=%s %s' } })
   ]]):format(result, log, p4merge))
   H.stub_menu(child) -- resolve's result pop-up
-  local function integrate(change)
+  local function integrate(change, file)
     child.lua(
       ([[_G.r = nil; require('perforated.integrate').run(require('perforated.core.workspace').list()[1], %q, function(ok) _G.r = ok end)]]):format(
         change
@@ -2013,11 +2069,14 @@ T['m4']['integrate: a conflict merged with the tool goes into the read-only file
     )
     wait('_G.r ~= nil')
     H.eq(child.lua_get('_G.r'), true)
-    H.eq(child.lua_get('_G.menus[#_G.menus].header'), { '1 file(s) merged with your merge tool' })
+    H.eq(
+      child.lua_get('_G.menus[#_G.menus].header'),
+      { '1 file(s) merged with your merge tool:', '  ' .. file }
+    )
   end
   -- not loaded in Neovim: p4 left the integrated file read-only
   H.write(result, 'merged-a\nl2\nl3\nl4\nl5\n')
-  integrate(fix_a)
+  integrate(fix_a, 'rel/a.txt')
   H.eq(vim.fn.readfile(root .. '/rel/a.txt')[1], 'merged-a')
   -- titles: which side is the source, which the target, at which revisions
   local args = vim.fn.readfile(log)
@@ -2045,7 +2104,7 @@ T['m4']['integrate: a conflict merged with the tool goes into the read-only file
   child.cmd('edit ' .. root .. '/rel/b.txt')
   wait([[(require('perforated.buffer').get() or {}).status == 'clean']])
   H.write(result, 'merged-b\n')
-  integrate(fix_b)
+  integrate(fix_b, 'rel/b.txt')
   local buf = child.fn.bufnr(root .. '/rel/b.txt')
   H.eq(child.api.nvim_buf_get_lines(buf, 0, -1, false), { 'merged-b' })
   H.eq(child.api.nvim_get_option_value('modified', { buf = buf }), false)
